@@ -1,7 +1,7 @@
 {% extends "taller/base.html" %}
 {% block contenido %}
 {% include "taller/_config_tabs.html" %}
-{% if not correo_configurado %}<ul class="mensajes"><li class="warning"><strong>El correo todavía no está activado.</strong> Las facturas, recordatorios y promociones por correo no salen. Para activarlo gratis se necesita una cuenta de Brevo y poner la clave <code>BREVO_API_KEY</code> en Render.</li></ul>{% else %}<ul class="mensajes"><li>El correo está activado. Remitente: {{ remitente }}</li></ul>{% endif %}
+{% if not correo_configurado %}<ul class="mensajes"><li class="warning"><strong>El correo todavía no está activado.</strong> Las facturas, recordatorios y promociones por correo no salen. Para activarlo gratis se necesita una cuenta de Mailjet y poner sus claves <code>MAILJET_API_KEY</code> y <code>MAILJET_SECRET_KEY</code> en Render.</li></ul>{% else %}<ul class="mensajes"><li>El correo está activado. Remitente: {{ remitente }}</li></ul>{% endif %}
 <form method="post">{% csrf_token %}{{ form.non_field_errors }}
 <div class="tarjeta"><div class="formulario">
   <div class="seccion-form">Datos del taller (aparecen en la factura)</div>

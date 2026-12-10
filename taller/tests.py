@@ -224,7 +224,7 @@ class EnvioFacturaTests(Base):
         self.assertContains(r, "NO se envió")
         self.assertFalse(Mensaje.objects.filter(tipo="factura", estatus="enviado").exists())
 
-    def test_envio_por_brevo(self):
+    def test_envio_por_mailjet(self):
         import json
         from unittest import mock
         from django.test import override_settings
@@ -233,19 +233,21 @@ class EnvioFacturaTests(Base):
         class Resp:
             def __enter__(self): return self
             def __exit__(self, *a): return False
-            def read(self): return b'{"messageId":"x"}'
+            def read(self): return b'{"Messages":[{"Status":"success"}]}'
 
         def falso_urlopen(req, timeout=0):
             llamadas.append(json.loads(req.data))
             return Resp()
 
-        with override_settings(CORREO_CONFIGURADO=True, EMAIL_BACKEND="taller.brevo.BrevoBackend",
-                               BREVO_API_KEY="k", DEFAULT_FROM_EMAIL="22 ELEVEN <taller@ejemplo.com>"), \
-                mock.patch("taller.brevo.urllib.request.urlopen", falso_urlopen):
+        with override_settings(CORREO_CONFIGURADO=True, EMAIL_BACKEND="taller.mailjet.MailjetBackend",
+                               MAILJET_API_KEY="k", MAILJET_SECRET_KEY="s",
+                               DEFAULT_FROM_EMAIL="22 ELEVEN <taller@ejemplo.com>"), \
+                mock.patch("taller.mailjet.urllib.request.urlopen", falso_urlopen):
             r = self.client.post(f"/facturas/{self.f.pk}/enviar/", follow=True)
         self.assertContains(r, "Factura enviada")
-        d = llamadas[0]
-        self.assertEqual(d["to"], [{"email": "ana@ejemplo.com"}])
-        self.assertEqual(d["sender"]["email"], "taller@ejemplo.com")
-        self.assertTrue(d["attachment"][0]["name"].endswith(".pdf"))
-        self.assertIn("htmlContent", d)
+        d = llamadas[0]["Messages"][0]
+        self.assertEqual(d["To"], [{"Email": "ana@ejemplo.com"}])
+        self.assertEqual(d["From"], {"Email": "taller@ejemplo.com", "Name": "22 ELEVEN"})
+        self.assertTrue(d["Attachments"][0]["Filename"].endswith(".pdf"))
+        self.assertEqual(d["InlinedAttachments"][0]["ContentID"], "logo")
+        self.assertIn("cid:logo", d["HTMLPart"])

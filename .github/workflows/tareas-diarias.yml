@@ -22,7 +22,8 @@ jobs:
       DJANGO_SECRET_KEY: tareas-programadas
       TIME_ZONE: America/Chicago
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      MAILJET_API_KEY: ${{ secrets.MAILJET_API_KEY }}
+      MAILJET_SECRET_KEY: ${{ secrets.MAILJET_SECRET_KEY }}
       EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
       EMAIL_PORT: ${{ secrets.EMAIL_PORT }}
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}

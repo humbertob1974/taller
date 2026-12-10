@@ -103,10 +103,11 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "login"
 
-# Correo: Brevo por API (funciona en Render Free), SMTP, o consola si no hay nada configurado.
-BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
-if BREVO_API_KEY:
-    EMAIL_BACKEND = "taller.brevo.BrevoBackend"
+# Correo: Mailjet por API (funciona en Render Free), SMTP, o consola si no hay nada configurado.
+MAILJET_API_KEY = os.environ.get("MAILJET_API_KEY", "")
+MAILJET_SECRET_KEY = os.environ.get("MAILJET_SECRET_KEY", "")
+if MAILJET_API_KEY and MAILJET_SECRET_KEY:
+    EMAIL_BACKEND = "taller.mailjet.MailjetBackend"
 elif os.environ.get("EMAIL_HOST"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = os.environ["EMAIL_HOST"]
