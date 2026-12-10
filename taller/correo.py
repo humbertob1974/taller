@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.utils.html import escape, linebreaks
+from django.utils.html import escape, linebreaks, urlize
 
 from .models import Configuracion
 
@@ -19,7 +19,7 @@ def construir(asunto, texto, destinatarios, idioma="es"):
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e4e8ef">
 <tr><td style="background:#0a0a0c;padding:22px;text-align:center"><img src="cid:logo" alt="{escape(conf.nombre_taller)}" width="150" style="display:block;margin:0 auto"></td></tr>
 <tr><td style="height:4px;line-height:4px;font-size:0;background:linear-gradient(90deg,#00a8ee 0 33%,#0035a3 33% 66%,#fe0016 66%);background-color:#0035a3">&nbsp;</td></tr>
-<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6"><h2 style="margin:0 0 14px;font-size:19px">{escape(asunto)}</h2>{linebreaks(escape(texto))}</td></tr>
+<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6"><h2 style="margin:0 0 14px;font-size:19px">{escape(asunto)}</h2>{linebreaks(urlize(escape(texto)))}</td></tr>
 <tr><td style="padding:16px 32px;background:#f9fafb;color:#667085;font-size:12px;text-align:center"><b>{escape(conf.nombre_taller)}</b><br>{escape(pie)}</td></tr>
 </table></td></tr></table></body></html>"""
     firma = f"\n\n{conf.nombre_taller}\n{pie}".rstrip()

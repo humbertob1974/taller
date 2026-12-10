@@ -18,12 +18,16 @@ services:
         value: America/Chicago
       - key: DATABASE_URL
         sync: false   # pega aquí la cadena de conexión de Neon
-      - key: MAILJET_API_KEY
-        sync: false   # API Key de Mailjet
-      - key: MAILJET_SECRET_KEY
-        sync: false   # Secret Key de Mailjet
+      - key: EMAILJS_SERVICE_ID
+        sync: false
+      - key: EMAILJS_TEMPLATE_ID
+        sync: false
+      - key: EMAILJS_PUBLIC_KEY
+        sync: false
+      - key: EMAILJS_PRIVATE_KEY
+        sync: false
       - key: DEFAULT_FROM_EMAIL
-        sync: false   # remitente verificado en Mailjet, ej. 22 ELEVEN <tucorreo@gmail.com>
+        sync: false   # nombre y correo del remitente (tu Gmail), ej. 22 ELEVEN <tucorreo@gmail.com>
       - key: DJANGO_ADMIN_USER
         sync: false
       - key: DJANGO_ADMIN_PASSWORD

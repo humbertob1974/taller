@@ -36,7 +36,7 @@ Para activarlos, define estas variables de entorno antes de arrancar:
 
 | Canal | Variables |
 | --- | --- |
-| Correo por API de Mailjet (recomendado; funciona en Render Free, 200 correos/día gratis) | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `DEFAULT_FROM_EMAIL` (remitente verificado en Mailjet) |
+| Correo con EmailJS + Gmail (recomendado; funciona en Render Free; gratis 200 correos/mes, sin adjuntos: la factura va como enlace) | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `DEFAULT_FROM_EMAIL` |
 | Correo por SMTP (solo en servidores que no bloqueen el puerto 587; Render Free lo bloquea) | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` |
 | SMS (Twilio) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_FROM` |
 | WhatsApp (Twilio) | las de arriba + `TWILIO_WHATSAPP_FROM` |

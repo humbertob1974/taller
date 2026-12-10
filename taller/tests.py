@@ -229,7 +229,7 @@ class EnvioFacturaTests(Base):
         self.assertContains(r, "NO se envió")
         self.assertFalse(Mensaje.objects.filter(tipo="factura", estatus="enviado").exists())
 
-    def test_envio_por_mailjet(self):
+    def test_envio_por_emailjs_con_enlace(self):
         import json
         from unittest import mock
         from django.test import override_settings
@@ -238,21 +238,28 @@ class EnvioFacturaTests(Base):
         class Resp:
             def __enter__(self): return self
             def __exit__(self, *a): return False
-            def read(self): return b'{"Messages":[{"Status":"success"}]}'
+            def read(self): return b"OK"
 
         def falso_urlopen(req, timeout=0):
             llamadas.append(json.loads(req.data))
             return Resp()
 
-        with override_settings(CORREO_CONFIGURADO=True, EMAIL_BACKEND="taller.mailjet.MailjetBackend",
-                               MAILJET_API_KEY="k", MAILJET_SECRET_KEY="s",
-                               DEFAULT_FROM_EMAIL="22 ELEVEN <taller@ejemplo.com>"), \
-                mock.patch("taller.mailjet.urllib.request.urlopen", falso_urlopen):
+        with override_settings(CORREO_CONFIGURADO=True, CORREO_ADJUNTA_ARCHIVOS=False,
+                               EMAIL_BACKEND="taller.emailjs.EmailJSBackend", EMAILJS_SERVICE_ID="svc",
+                               EMAILJS_TEMPLATE_ID="tpl", EMAILJS_PUBLIC_KEY="pub", EMAILJS_PRIVATE_KEY="priv",
+                               DEFAULT_FROM_EMAIL="22 ELEVEN <taller@gmail.com>"), \
+                mock.patch("taller.emailjs.urllib.request.urlopen", falso_urlopen):
             r = self.client.post(f"/facturas/{self.f.pk}/enviar/", follow=True)
         self.assertContains(r, "Factura enviada")
-        d = llamadas[0]["Messages"][0]
-        self.assertEqual(d["To"], [{"Email": "ana@ejemplo.com"}])
-        self.assertEqual(d["From"], {"Email": "taller@ejemplo.com", "Name": "22 ELEVEN"})
-        self.assertTrue(d["Attachments"][0]["Filename"].endswith(".pdf"))
-        self.assertEqual(d["InlinedAttachments"][0]["ContentID"], "logo")
-        self.assertIn("cid:logo", d["HTMLPart"])
+        d = llamadas[0]
+        self.assertEqual((d["service_id"], d["template_id"], d["user_id"], d["accessToken"]),
+                         ("svc", "tpl", "pub", "priv"))
+        p = d["template_params"]
+        self.assertEqual(p["to_email"], "ana@ejemplo.com")
+        enlace = f"/invoice/{self.f.token}/"
+        self.assertIn(enlace, p["message_html"])
+        self.assertLess(len(json.dumps(d)), 50_000)
+        self.client.logout()
+        pdf = self.client.get(enlace)
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertEqual(self.client.get("/invoice/00000000-0000-0000-0000-000000000000/").status_code, 404)

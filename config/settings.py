@@ -103,11 +103,13 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "login"
 
-# Correo: Mailjet por API (funciona en Render Free), SMTP, o consola si no hay nada configurado.
-MAILJET_API_KEY = os.environ.get("MAILJET_API_KEY", "")
-MAILJET_SECRET_KEY = os.environ.get("MAILJET_SECRET_KEY", "")
-if MAILJET_API_KEY and MAILJET_SECRET_KEY:
-    EMAIL_BACKEND = "taller.mailjet.MailjetBackend"
+# Correo: EmailJS (Gmail) por API, que funciona en Render Free; SMTP; o consola si no hay nada configurado.
+EMAILJS_SERVICE_ID = os.environ.get("EMAILJS_SERVICE_ID", "")
+EMAILJS_TEMPLATE_ID = os.environ.get("EMAILJS_TEMPLATE_ID", "")
+EMAILJS_PUBLIC_KEY = os.environ.get("EMAILJS_PUBLIC_KEY", "")
+EMAILJS_PRIVATE_KEY = os.environ.get("EMAILJS_PRIVATE_KEY", "")
+if all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY]):
+    EMAIL_BACKEND = "taller.emailjs.EmailJSBackend"
 elif os.environ.get("EMAIL_HOST"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = os.environ["EMAIL_HOST"]
@@ -117,8 +119,9 @@ elif os.environ.get("EMAIL_HOST"):
     EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "taller@example.com")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "22 ELEVEN BAVARIAN MOTORWORKS <taller@example.com>")
 CORREO_CONFIGURADO = EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend"
+CORREO_ADJUNTA_ARCHIVOS = EMAIL_BACKEND != "taller.emailjs.EmailJSBackend"
 
 # Twilio (SMS y WhatsApp)
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")

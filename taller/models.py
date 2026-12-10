@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -381,6 +382,8 @@ class Factura(models.Model):
     tasa_impuesto = models.DecimalField(max_digits=5, decimal_places=3)
     impuesto = models.DecimalField(max_digits=12, decimal_places=2)
     total = models.DecimalField(max_digits=12, decimal_places=2)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
+                             help_text="Clave secreta del enlace público para que el cliente vea su factura.")
     comision_tarjeta = models.DecimalField("Comisión por tarjeta", max_digits=12, decimal_places=2, default=0)
     comision_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     pagada = models.BooleanField(default=False)

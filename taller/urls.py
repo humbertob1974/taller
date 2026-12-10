@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("privacy-policy/", views.privacidad, name="privacidad"),
+    path("invoice/<uuid:token>/", views.factura_publica, name="factura_publica"),
     path("clientes/", views.clientes, name="clientes"),
     path("clientes/nuevo/", views.cliente_form, name="cliente_nuevo"),
     path("clientes/<int:pk>/", views.cliente_detalle, name="cliente_detalle"),

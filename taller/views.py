@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -11,6 +12,14 @@ from . import mensajeria
 from .factura_pdf import generar_pdf
 from .forms import ClienteForm, OrdenForm, PagoForm, PromocionForm, RenglonFormSet, VehiculoForm
 from .models import Cliente, Factura, Mensaje, OrdenServicio, Promocion, Recordatorio, Vehiculo
+
+
+def factura_publica(request, token):
+    """PDF de la factura para el cliente, sin login, por enlace con clave secreta."""
+    f = get_object_or_404(Factura, token=token)
+    resp = HttpResponse(generar_pdf(f), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="Invoice-{f.folio}.pdf"'
+    return resp
 
 
 def privacidad(request):
@@ -239,10 +248,14 @@ def factura_enviar(request, pk):
     def conf_nombre():
         return Configuracion.actual().nombre_taller
 
-    msg = construir(f"Invoice {f.folio} - {conf_nombre()}", f"Hi {c.nombre},\n\nPlease find attached invoice {f.folio} "
-                    f"for ${f.total:,.2f} for your {f.orden.vehiculo.anio} {f.orden.vehiculo.marca} "
-                    f"{f.orden.vehiculo.modelo}.\n\nThank you for trusting us with your vehicle.", [c.correo], idioma="en")
-    msg.attach(f"Invoice-{f.folio}.pdf", generar_pdf(f), "application/pdf")
+    enlace = request.build_absolute_uri(reverse("factura_publica", args=[f.token]))
+    v = f.orden.vehiculo
+    msg = construir(f"Invoice {f.folio} - {conf_nombre()}",
+                    f"Hi {c.nombre},\n\nYour invoice {f.folio} for ${f.total:,.2f} for your {v.anio} {v.marca} {v.modelo} "
+                    f"is ready.\n\nView or download it here:\n{enlace}\n\nThank you for trusting us with your vehicle.",
+                    [c.correo], idioma="en")
+    if settings.CORREO_ADJUNTA_ARCHIVOS:
+        msg.attach(f"Invoice-{f.folio}.pdf", generar_pdf(f), "application/pdf")
     if not settings.CORREO_CONFIGURADO:
         messages.error(request, "La factura NO se envió: el correo del sistema todavía no está configurado. "
                                 "Ve a Configuración → Taller y facturación para ver cómo activarlo.")

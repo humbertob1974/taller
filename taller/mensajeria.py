@@ -42,7 +42,7 @@ def enviar(cliente, canal, asunto, cuerpo, tipo="otro", recordatorio=None, promo
         try:
             construir(asunto, cuerpo, [destino]).send()
             estatus, detalle = ("enviado", "") if settings.CORREO_CONFIGURADO else (
-                "simulado", "Correo sin configurar (faltan las claves de Mailjet)")
+                "simulado", "Correo sin configurar (faltan las claves de EmailJS)")
         except Exception as e:  # noqa: BLE001 - se registra cualquier falla del servidor de correo
             estatus, detalle = "error", str(e)[:300]
     elif canal == "sms":
