@@ -79,6 +79,17 @@ def cliente_detalle(request, pk):
 
 # ---------------------------------------------------------------- Vehículos
 @login_required
+def vehiculos(request):
+    q = request.GET.get("q", "").strip()
+    qs = Vehiculo.objects.select_related("cliente")
+    if q:
+        qs = qs.filter(Q(vin__icontains=q) | Q(placas__icontains=q) | Q(marca__icontains=q) | Q(modelo__icontains=q)
+                       | Q(chasis__icontains=q) | Q(cliente__nombre__icontains=q) | Q(cliente__apellidos__icontains=q))
+    return render(request, "taller/vehiculos.html", {"vehiculos": qs.order_by("cliente__nombre", "marca", "modelo")[:300],
+                                                     "q": q})
+
+
+@login_required
 def vehiculo_form(request, pk=None, cliente_pk=None):
     vehiculo = get_object_or_404(Vehiculo, pk=pk) if pk else None
     inicial = {"cliente": cliente_pk} if cliente_pk else {}

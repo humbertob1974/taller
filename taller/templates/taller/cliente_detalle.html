@@ -22,12 +22,12 @@
 </dl></div>
 </div>
 
-<h2>Vehículos</h2>
+<h2>Autos de este cliente ({{ vehiculos|length }}) <a class="btn peq" href="{% url 'vehiculo_nuevo' cliente.pk %}">+ Agregar auto</a></h2>
 <table><tr><th>Vehículo</th><th>VIN</th><th>Placas</th><th class="num">Odómetro</th><th></th></tr>
 {% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a> {% if not v.activo %}<span class="etq cancelada">Inactivo</span>{% endif %}</td>
 <td>{{ v.vin }}</td><td>{{ v.placas }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
 <td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}">+ Orden</a></td></tr>
-{% empty %}<tr><td colspan="5" class="suave">Sin vehículos.</td></tr>{% endfor %}</table>
+{% empty %}<tr><td colspan="5" class="suave">Este cliente aún no tiene autos registrados. Usa el botón "+ Agregar auto".</td></tr>{% endfor %}</table>
 
 <h2>Facturas</h2>
 <table><tr><th>Folio</th><th>Fecha</th><th>Vehículo</th><th class="num">Total</th><th>Pago</th></tr>

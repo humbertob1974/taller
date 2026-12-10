@@ -41,7 +41,8 @@ ul.check{list-style:none;padding:0;columns:2}ul.check label{font-weight:400;disp
   <nav>
     {% with u=request.resolver_match.url_name %}
     <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}">Inicio</a>
-    <a href="{% url 'clientes' %}" class="{% if 'cliente' in u or 'vehiculo' in u %}activo{% endif %}">Clientes</a>
+    <a href="{% url 'clientes' %}" class="{% if 'cliente' in u %}activo{% endif %}">Clientes</a>
+    <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u %}activo{% endif %}">Vehículos</a>
     <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}">Órdenes</a>
     <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}">Facturas</a>
     <a href="{% url 'recordatorios' %}" class="{% if 'recordatorio' in u %}activo{% endif %}">Recordatorios</a>
