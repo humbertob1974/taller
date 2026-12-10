@@ -1,0 +1,33 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>{{ orden.folio }} · {{ orden.vehiculo }}</h1>
+<p class="suave">Cliente: <a href="{{ orden.cliente.get_absolute_url }}">{{ orden.cliente }}</a> · VIN {{ orden.vehiculo.vin }}</p>
+<form method="post">{% csrf_token %}
+<div class="tarjeta">
+{{ form.non_field_errors }}
+<div class="dos"><div>
+<p>{{ form.fecha_entrada.label_tag }}{{ form.fecha_entrada }}{{ form.fecha_entrada.errors }}</p>
+<p>{{ form.kilometraje_entrada.label_tag }}{{ form.kilometraje_entrada }}{{ form.kilometraje_entrada.errors }}</p>
+<p>{{ form.tecnico.label_tag }}{{ form.tecnico }}</p>
+<p>{{ form.estatus.label_tag }}{{ form.estatus }}</p>
+<p>{{ form.aplicar_descuento_recurrente }} {{ form.aplicar_descuento_recurrente.label }}</p>
+</div><div>
+<p>{{ form.queja_cliente.label_tag }}{{ form.queja_cliente }}</p>
+<p>{{ form.diagnostico.label_tag }}{{ form.diagnostico }}</p>
+<p>{{ form.trabajo_realizado.label_tag }}{{ form.trabajo_realizado }}</p>
+<p>{{ form.recomendaciones.label_tag }}{{ form.recomendaciones }}</p>
+</div></div>
+<p><label>{{ form.servicios.label }}</label><span class="helptext">Marca los servicios del plan de mantenimiento que se hicieron; al facturar se programa el siguiente aviso.</span></p>
+<ul class="check">{% for c in form.servicios %}<li>{{ c.tag }} {{ c.choice_label }}</li>{% endfor %}</ul>
+</div>
+<h2>Partes, mano de obra y consumibles</h2>
+{{ formset.management_form }}{{ formset.non_form_errors }}
+<table><tr><th>Tipo</th><th>Descripción</th><th>No. parte</th><th>Cant./horas</th><th>Precio</th><th>Quitar</th></tr>
+{% for f in formset %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<td>{{ f.tipo }}</td><td>{{ f.descripcion }}{{ f.descripcion.errors }}</td><td>{{ f.numero_parte }}</td><td>{{ f.cantidad }}</td><td>{{ f.precio_unitario }}{{ f.precio_unitario.errors }}</td><td>{{ f.DELETE }}</td></tr>{% endfor %}
+</table>
+<p class="suave">Guarda para agregar más renglones vacíos.</p>
+<div class="acciones"><button class="btn">Guardar</button><button class="btn verde" name="facturar" value="1">Guardar y facturar</button>
+<a class="btn sec" href="{{ orden.get_absolute_url }}">Ver orden</a></div>
+</form>
+{% endblock %}

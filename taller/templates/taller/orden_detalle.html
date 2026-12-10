@@ -1,0 +1,35 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>{{ orden.folio }} <span class="etq {{ orden.estatus }}">{{ orden.get_estatus_display }}</span></h1>
+<div class="acciones">
+{% if orden.editable %}<a class="btn sec" href="{% url 'orden_editar' orden.pk %}">Editar</a>
+<form method="post" action="{% url 'orden_facturar' orden.pk %}">{% csrf_token %}<button class="btn verde">Facturar</button></form>{% endif %}
+{% if orden.factura %}<a class="btn" href="{{ orden.factura.get_absolute_url }}">Ver factura {{ orden.factura.folio }}</a>{% endif %}
+<button class="btn sec" onclick="window.print()">Imprimir</button></div>
+<div class="dos">
+<div class="tarjeta"><dl>
+<dt>Cliente</dt><dd><a href="{{ orden.cliente.get_absolute_url }}">{{ orden.cliente }}</a></dd>
+<dt>Vehículo</dt><dd><a href="{{ orden.vehiculo.get_absolute_url }}">{{ orden.vehiculo }}</a></dd>
+<dt>VIN</dt><dd>{{ orden.vehiculo.vin }}</dd>
+<dt>Entrada</dt><dd>{{ orden.fecha_entrada|date:"d/m/Y" }} · {{ orden.kilometraje_entrada|intcomma }} {{ conf.unidad_distancia }}</dd>
+<dt>Técnico</dt><dd>{{ orden.tecnico|default:"—" }}</dd>
+</dl></div>
+<div class="tarjeta"><dl>
+<dt>Motivo</dt><dd>{{ orden.queja_cliente|default:"—" }}</dd>
+<dt>Diagnóstico</dt><dd>{{ orden.diagnostico|default:"—" }}</dd>
+<dt>Trabajo</dt><dd>{{ orden.trabajo_realizado|default:"—" }}</dd>
+<dt>Recomendado</dt><dd>{{ orden.recomendaciones|default:"—" }}</dd>
+<dt>Servicios</dt><dd>{{ orden.servicios.all|join:", "|default:"—" }}</dd>
+</dl></div></div>
+<table><tr><th>Tipo</th><th>Descripción</th><th>No. parte</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Importe</th></tr>
+{% for r in orden.renglones.all %}<tr><td>{{ r.get_tipo_display }}</td><td>{{ r.descripcion }}</td><td>{{ r.numero_parte }}</td>
+<td class="num">{{ r.cantidad|floatformat:"-2" }}</td><td class="num">${{ r.precio_unitario|floatformat:2|intcomma }}</td><td class="num">${{ r.importe|floatformat:2|intcomma }}</td></tr>
+{% empty %}<tr><td colspan="6" class="suave">Sin renglones.</td></tr>{% endfor %}
+<tr><td colspan="5" class="num">Partes</td><td class="num">${{ t.partes|floatformat:2|intcomma }}</td></tr>
+<tr><td colspan="5" class="num">Mano de obra</td><td class="num">${{ t.mano_obra|floatformat:2|intcomma }}</td></tr>
+<tr><td colspan="5" class="num">Consumibles</td><td class="num">${{ t.consumibles|floatformat:2|intcomma }}</td></tr>
+{% if t.descuento %}<tr><td colspan="5" class="num">Descuento cliente recurrente ({{ t.descuento_pct|floatformat:"-2" }}% mano de obra)</td><td class="num">-${{ t.descuento|floatformat:2|intcomma }}</td></tr>{% endif %}
+<tr><td colspan="5" class="num">Sales tax {{ t.tasa|floatformat:"-3" }}% sobre ${{ t.base_gravable|floatformat:2|intcomma }}</td><td class="num">${{ t.impuesto|floatformat:2|intcomma }}</td></tr>
+<tr><td colspan="5" class="num"><strong>Total estimado</strong></td><td class="num"><strong>${{ t.total|floatformat:2|intcomma }}</strong></td></tr>
+</table>
+{% endblock %}

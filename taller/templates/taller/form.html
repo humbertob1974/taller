@@ -1,0 +1,9 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>{{ titulo }}</h1>
+<div class="tarjeta">
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<div class="acciones"><button class="btn">Guardar</button><a class="btn sec" href="{{ cancelar }}">Cancelar</a></div>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>Bitácora de mensajes</h1>
+<p class="suave">"Simulado" significa que el canal aún no tiene proveedor configurado: el mensaje quedó registrado pero no salió.</p>
+<table><tr><th>Fecha</th><th>Cliente</th><th>Canal</th><th>Destino</th><th>Tipo</th><th>Mensaje</th><th>Estatus</th></tr>
+{% for m in mensajes %}<tr><td>{{ m.creado|date:"d/m/Y H:i" }}</td><td><a href="{{ m.cliente.get_absolute_url }}">{{ m.cliente }}</a></td><td>{{ m.get_canal_display }}</td><td>{{ m.destino }}</td>
+<td>{{ m.get_tipo_display }}</td><td>{% if m.asunto %}<strong>{{ m.asunto }}</strong><br>{% endif %}{{ m.cuerpo|truncatechars:140 }}</td>
+<td><span class="etq {{ m.estatus }}">{{ m.get_estatus_display }}</span>{% if m.detalle %}<br><span class="suave">{{ m.detalle }}</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="suave">Aún no se ha enviado nada.</td></tr>{% endfor %}</table>
+{% endblock %}

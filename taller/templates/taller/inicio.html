@@ -1,0 +1,31 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>Resumen del taller</h1>
+<div class="rejilla">
+  <div class="tarjeta kpi"><div class="valor">${{ ventas_mes|floatformat:2|intcomma }}</div><div class="etiqueta">Facturado este mes</div></div>
+  <div class="tarjeta kpi"><div class="valor">${{ por_cobrar|floatformat:2|intcomma }}</div><div class="etiqueta">Por cobrar ({{ num_por_cobrar }} facturas)</div></div>
+  <div class="tarjeta kpi"><div class="valor">{{ ordenes_abiertas|length }}</div><div class="etiqueta">Órdenes en el taller</div></div>
+  <div class="tarjeta kpi"><div class="valor">{{ num_por_vencer }}</div><div class="etiqueta">Servicios por avisar</div></div>
+  <div class="tarjeta kpi"><div class="valor">{{ num_clientes }} / {{ num_vehiculos }}</div><div class="etiqueta">Clientes / vehículos</div></div>
+</div>
+<div class="acciones"><a class="btn" href="{% url 'cliente_nuevo' %}">+ Nuevo cliente</a><a class="btn sec" href="{% url 'clientes' %}">Buscar cliente o VIN</a></div>
+
+<h2>Autos en el taller</h2>
+<table><tr><th>Orden</th><th>Entrada</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Estatus</th></tr>
+{% for o in ordenes_abiertas %}<tr><td><a href="{{ o.get_absolute_url }}">{{ o.folio }}</a></td><td>{{ o.fecha_entrada|date:"d/m/Y" }}</td>
+<td>{{ o.vehiculo.cliente }}</td><td>{{ o.vehiculo }}</td><td>{{ o.tecnico }}</td><td><span class="etq {{ o.estatus }}">{{ o.get_estatus_display }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="suave">No hay órdenes abiertas.</td></tr>{% endfor %}</table>
+
+<h2>Servicios que ya toca avisar</h2>
+<table><tr><th>Cliente</th><th>Vehículo</th><th>Servicio</th><th>Fecha objetivo</th><th class="num">Odómetro objetivo</th></tr>
+{% for r in por_vencer %}<tr><td><a href="{{ r.vehiculo.cliente.get_absolute_url }}">{{ r.vehiculo.cliente }}</a></td><td>{{ r.vehiculo }}</td><td>{{ r.tipo_servicio }}</td>
+<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"—" }}</td><td class="num">{{ r.distancia_objetivo|intcomma|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Nada pendiente.</td></tr>{% endfor %}</table>
+{% if num_por_vencer %}<p><a href="{% url 'recordatorios' %}">Ir a recordatorios para enviarlos →</a></p>{% endif %}
+
+<h2>Últimas facturas</h2>
+<table><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th>Pago</th></tr>
+{% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo.cliente }}</td>
+<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Aún no hay facturas.</td></tr>{% endfor %}</table>
+{% endblock %}

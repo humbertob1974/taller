@@ -1,0 +1,7 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<div class="tarjeta" style="max-width:380px;margin:60px auto">
+<h1>{{ conf.nombre_taller }}</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Entrar</button></form>
+</div>
+{% endblock %}

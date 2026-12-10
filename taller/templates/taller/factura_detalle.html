@@ -1,0 +1,22 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>Factura {{ f.folio }} {% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente de pago</span>{% endif %}</h1>
+<div class="acciones"><a class="btn" href="{% url 'factura_pdf' f.pk %}" target="_blank">Ver / descargar PDF</a>
+<form method="post" action="{% url 'factura_enviar' f.pk %}">{% csrf_token %}<button class="btn sec">Enviar por correo al cliente</button></form>
+<a class="btn sec" href="{{ orden.get_absolute_url }}">Ver orden {{ orden.folio }}</a></div>
+<div class="dos">
+<div class="tarjeta"><dl>
+<dt>Fecha</dt><dd>{{ f.fecha|date:"d/m/Y" }}</dd>
+<dt>Cliente</dt><dd><a href="{{ orden.cliente.get_absolute_url }}">{{ orden.cliente }}</a></dd>
+<dt>Vehículo</dt><dd>{{ orden.vehiculo }} · VIN {{ orden.vehiculo.vin }}</dd>
+<dt>Partes</dt><dd>${{ f.subtotal_partes|floatformat:2|intcomma }}</dd>
+<dt>Mano de obra</dt><dd>${{ f.subtotal_mano_obra|floatformat:2|intcomma }}</dd>
+<dt>Consumibles</dt><dd>${{ f.subtotal_consumibles|floatformat:2|intcomma }}</dd>
+{% if f.descuento %}<dt>Descuento recurrente</dt><dd>-${{ f.descuento|floatformat:2|intcomma }}</dd>{% endif %}
+<dt>Sales tax</dt><dd>{{ f.tasa_impuesto|floatformat:"-3" }}% sobre ${{ f.base_gravable|floatformat:2|intcomma }} = ${{ f.impuesto|floatformat:2|intcomma }}</dd>
+<dt><strong>Total</strong></dt><dd><strong>${{ f.total|floatformat:2|intcomma }}</strong></dd>
+</dl></div>
+<div class="tarjeta"><h2 style="margin-top:0">Registrar pago</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Guardar</button></form></div>
+</div>
+{% endblock %}

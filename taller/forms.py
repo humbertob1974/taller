@@ -1,0 +1,69 @@
+from django import forms
+from django.forms import inlineformset_factory
+
+from .models import Cliente, Factura, OrdenServicio, Promocion, RenglonOrden, TipoServicio, Vehiculo
+
+
+class ClienteForm(forms.ModelForm):
+    class Meta:
+        model = Cliente
+        exclude = ["fecha_consentimiento", "creado"]
+        widgets = {"notas": forms.Textarea(attrs={"rows": 3})}
+
+
+class VehiculoForm(forms.ModelForm):
+    class Meta:
+        model = Vehiculo
+        exclude = ["creado", "fecha_kilometraje"]
+        widgets = {"notas": forms.Textarea(attrs={"rows": 3})}
+
+
+class OrdenForm(forms.ModelForm):
+    servicios = forms.ModelMultipleChoiceField(
+        queryset=TipoServicio.objects.filter(activo=True), required=False,
+        widget=forms.CheckboxSelectMultiple, label="Servicios programados realizados")
+
+    class Meta:
+        model = OrdenServicio
+        fields = ["fecha_entrada", "kilometraje_entrada", "tecnico", "estatus", "queja_cliente", "diagnostico",
+                  "trabajo_realizado", "recomendaciones", "servicios", "aplicar_descuento_recurrente"]
+        widgets = {
+            "fecha_entrada": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "queja_cliente": forms.Textarea(attrs={"rows": 2}),
+            "diagnostico": forms.Textarea(attrs={"rows": 2}),
+            "trabajo_realizado": forms.Textarea(attrs={"rows": 2}),
+            "recomendaciones": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # El estatus "facturada" solo se alcanza con el botón Facturar.
+        self.fields["estatus"].choices = [c for c in OrdenServicio.ESTATUS if c[0] != OrdenServicio.FACTURADA]
+
+
+RenglonFormSet = inlineformset_factory(
+    OrdenServicio, RenglonOrden,
+    fields=["tipo", "descripcion", "numero_parte", "cantidad", "precio_unitario"],
+    extra=3, can_delete=True,
+    widgets={"cantidad": forms.NumberInput(attrs={"step": "0.01", "style": "width:5em"}),
+             "precio_unitario": forms.NumberInput(attrs={"step": "0.01", "style": "width:7em"})},
+)
+
+
+class PagoForm(forms.ModelForm):
+    class Meta:
+        model = Factura
+        fields = ["pagada", "metodo_pago", "fecha_pago"]
+        widgets = {"fecha_pago": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+
+class PromocionForm(forms.ModelForm):
+    class Meta:
+        model = Promocion
+        fields = ["titulo", "mensaje", "descuento_pct", "codigo", "vigente_desde", "vigente_hasta",
+                  "solo_recurrentes", "activa"]
+        widgets = {
+            "mensaje": forms.Textarea(attrs={"rows": 4}),
+            "vigente_desde": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "vigente_hasta": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        }

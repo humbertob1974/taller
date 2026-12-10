@@ -1,0 +1,20 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>Recordatorios de servicio programado</h1>
+<p class="suave">Se crean solos al facturar una orden con servicios programados marcados. Cada día la tarea automática avisa los que vencen en {{ conf.dias_anticipacion_recordatorio }} días o están a menos de 500 {{ conf.unidad_distancia }}. Aquí puedes enviarlos a mano.</p>
+<form method="post" action="{% url 'recordatorios_enviar' %}">{% csrf_token %}
+<div class="acciones"><button class="btn">Enviar los que ya vencen</button><button class="btn sec" name="seleccion" value="1">Enviar solo los marcados</button></div>
+<table><tr><th></th><th>Cliente</th><th>Vehículo</th><th>Servicio</th><th>Fecha objetivo</th><th class="num">Odómetro objetivo</th><th class="num">Estimado hoy</th><th>Canales</th><th></th></tr>
+{% for r in pendientes %}<tr><td><input type="checkbox" name="ids" value="{{ r.pk }}"></td>
+<td><a href="{{ r.vehiculo.cliente.get_absolute_url }}">{{ r.vehiculo.cliente }}</a></td><td><a href="{{ r.vehiculo.get_absolute_url }}">{{ r.vehiculo }}</a></td>
+<td>{{ r.tipo_servicio }} {% if r.ya_vence %}<span class="etq vence">Ya toca</span>{% endif %}</td>
+<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"—" }}</td><td class="num">{{ r.distancia_objetivo|intcomma|default:"—" }}</td><td class="num">{{ r.vehiculo.kilometraje_estimado|intcomma }}</td>
+<td>{{ r.vehiculo.cliente.canales_permitidos|join:", "|default:"sin consentimiento" }}</td>
+<td><button class="btn peq sec" formaction="{% url 'recordatorio_descartar' r.pk %}">Descartar</button></td></tr>
+{% empty %}<tr><td colspan="9" class="suave">No hay recordatorios pendientes.</td></tr>{% endfor %}</table>
+</form>
+<h2>Enviados recientemente</h2>
+<table><tr><th>Enviado</th><th>Cliente</th><th>Vehículo</th><th>Servicio</th></tr>
+{% for r in enviados %}<tr><td>{{ r.enviado_en|date:"d/m/Y H:i" }}</td><td>{{ r.vehiculo.cliente }}</td><td>{{ r.vehiculo }}</td><td>{{ r.tipo_servicio }}</td></tr>
+{% empty %}<tr><td colspan="4" class="suave">Ninguno.</td></tr>{% endfor %}</table>
+{% endblock %}

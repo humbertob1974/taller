@@ -1,0 +1,42 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>{{ cliente.nombre_completo }} {% if recurrente %}<span class="etq enviado">Cliente recurrente</span>{% endif %}</h1>
+<div class="acciones"><a class="btn sec" href="{% url 'cliente_editar' cliente.pk %}">Editar</a><a class="btn" href="{% url 'vehiculo_nuevo' cliente.pk %}">+ Agregar vehículo</a></div>
+<div class="dos">
+<div class="tarjeta"><dl>
+<dt>Empresa</dt><dd>{{ cliente.empresa|default:"—" }}</dd>
+<dt>Celular</dt><dd>{{ cliente.telefono|default:"—" }}</dd>
+<dt>WhatsApp</dt><dd>{{ cliente.numero_whatsapp|default:"—" }}</dd>
+<dt>Correo</dt><dd>{{ cliente.correo|default:"—" }}</dd>
+<dt>Dirección</dt><dd>{{ cliente.direccion|default:"—" }}</dd>
+<dt>Idioma</dt><dd>{{ cliente.get_idioma_display }}</dd>
+<dt>Notas</dt><dd>{{ cliente.notas|linebreaksbr|default:"—" }}</dd>
+</dl></div>
+<div class="tarjeta"><dl>
+<dt>Correo</dt><dd>{{ cliente.acepta_correo|yesno:"Sí acepta,No acepta" }}</dd>
+<dt>SMS</dt><dd>{{ cliente.acepta_sms|yesno:"Sí acepta,No acepta" }}</dd>
+<dt>WhatsApp</dt><dd>{{ cliente.acepta_whatsapp|yesno:"Sí acepta,No acepta" }}</dd>
+<dt>Promociones</dt><dd>{{ cliente.acepta_promociones|yesno:"Sí acepta,No acepta" }}</dd>
+<dt>Consentimiento</dt><dd>{{ cliente.fecha_consentimiento|date:"d/m/Y H:i"|default:"—" }}</dd>
+<dt>Facturas en {{ conf.recurrente_meses }} meses</dt><dd>{{ visitas }} (recurrente desde {{ conf.recurrente_min_ordenes }})</dd>
+</dl></div>
+</div>
+
+<h2>Vehículos</h2>
+<table><tr><th>Vehículo</th><th>VIN</th><th>Placas</th><th class="num">Odómetro</th><th></th></tr>
+{% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a> {% if not v.activo %}<span class="etq cancelada">Inactivo</span>{% endif %}</td>
+<td>{{ v.vin }}</td><td>{{ v.placas }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
+<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}">+ Orden</a></td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Sin vehículos.</td></tr>{% endfor %}</table>
+
+<h2>Facturas</h2>
+<table><tr><th>Folio</th><th>Fecha</th><th>Vehículo</th><th class="num">Total</th><th>Pago</th></tr>
+{% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo }}</td>
+<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{{ f.pagada|yesno:"Pagada,Pendiente" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Sin facturas.</td></tr>{% endfor %}</table>
+
+<h2>Mensajes enviados</h2>
+<table><tr><th>Fecha</th><th>Canal</th><th>Tipo</th><th>Asunto</th><th>Estatus</th></tr>
+{% for m in mensajes %}<tr><td>{{ m.creado|date:"d/m/Y H:i" }}</td><td>{{ m.get_canal_display }}</td><td>{{ m.get_tipo_display }}</td><td>{{ m.asunto }}</td><td><span class="etq {{ m.estatus }}">{{ m.get_estatus_display }}</span></td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Sin mensajes.</td></tr>{% endfor %}</table>
+{% endblock %}

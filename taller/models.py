@@ -1,0 +1,494 @@
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+CENTAVO = Decimal("0.01")
+
+
+def redondear(valor):
+    return Decimal(valor).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+
+
+def sumar_meses(fecha, meses):
+    mes = fecha.month - 1 + meses
+    anio = fecha.year + mes // 12
+    mes = mes % 12 + 1
+    dias_mes = [31, 29 if anio % 4 == 0 and (anio % 100 != 0 or anio % 400 == 0) else 28,
+                31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return date(anio, mes, min(fecha.day, dias_mes[mes - 1]))
+
+
+# ---------------------------------------------------------------------------
+# Configuración del taller (un solo registro)
+# ---------------------------------------------------------------------------
+class Configuracion(models.Model):
+    nombre_taller = models.CharField(max_length=120, default="Mi Taller BMW")
+    direccion = models.CharField(max_length=250, blank=True, default="Laredo, TX")
+    telefono = models.CharField(max_length=30, blank=True)
+    correo = models.EmailField(blank=True)
+    sitio_web = models.CharField(max_length=120, blank=True)
+    permiso_sales_tax = models.CharField("Texas sales tax permit", max_length=40, blank=True)
+    tasa_sales_tax = models.DecimalField("Tasa de sales tax (%)", max_digits=5, decimal_places=3,
+                                         default=Decimal("8.250"))
+    gravar_mano_obra = models.BooleanField(
+        "Cobrar tax sobre mano de obra", default=False,
+        help_text="En Texas la mano de obra de reparación de vehículos no paga sales tax si se separa en la factura.")
+    unidad_distancia = models.CharField(max_length=2, choices=[("mi", "Millas"), ("km", "Kilómetros")], default="mi")
+    recurrente_min_ordenes = models.PositiveSmallIntegerField(
+        "Órdenes facturadas para ser recurrente", default=2)
+    recurrente_meses = models.PositiveSmallIntegerField("Ventana en meses", default=12)
+    descuento_recurrente_pct = models.DecimalField(
+        "Descuento recurrente sobre mano de obra (%)", max_digits=5, decimal_places=2, default=Decimal("10"))
+    dias_anticipacion_recordatorio = models.PositiveSmallIntegerField(
+        "Avisar con cuántos días de anticipación", default=7)
+    terminos_factura = models.TextField(
+        blank=True,
+        default="Garantía de 12 meses o 12,000 millas en mano de obra. Gracias por su preferencia.")
+
+    class Meta:
+        verbose_name = "configuración"
+        verbose_name_plural = "configuración"
+
+    def __str__(self):
+        return self.nombre_taller
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def actual(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+# ---------------------------------------------------------------------------
+# Clientes y vehículos
+# ---------------------------------------------------------------------------
+class Cliente(models.Model):
+    IDIOMAS = [("es", "Español"), ("en", "Inglés")]
+    nombre = models.CharField(max_length=80)
+    apellidos = models.CharField(max_length=120, blank=True)
+    empresa = models.CharField(max_length=120, blank=True)
+    telefono = models.CharField("Teléfono celular", max_length=30, blank=True,
+                                help_text="Formato internacional, ej. +19565551234")
+    whatsapp = models.CharField(max_length=30, blank=True, help_text="Vacío = mismo que el celular")
+    correo = models.EmailField(blank=True)
+    direccion = models.CharField(max_length=250, blank=True)
+    idioma = models.CharField(max_length=2, choices=IDIOMAS, default="es")
+    acepta_correo = models.BooleanField("Acepta correos", default=True)
+    acepta_sms = models.BooleanField("Acepta SMS", default=False)
+    acepta_whatsapp = models.BooleanField("Acepta WhatsApp", default=False)
+    acepta_promociones = models.BooleanField("Acepta promociones", default=False,
+                                             help_text="Consentimiento para mensajes de marketing.")
+    fecha_consentimiento = models.DateTimeField(null=True, blank=True)
+    notas = models.TextField(blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nombre", "apellidos"]
+
+    def __str__(self):
+        return self.nombre_completo
+
+    @property
+    def nombre_completo(self):
+        return f"{self.nombre} {self.apellidos}".strip()
+
+    @property
+    def numero_whatsapp(self):
+        return self.whatsapp or self.telefono
+
+    def get_absolute_url(self):
+        return reverse("cliente_detalle", args=[self.pk])
+
+    def save(self, *args, **kwargs):
+        if (self.acepta_sms or self.acepta_whatsapp or self.acepta_promociones) and not self.fecha_consentimiento:
+            self.fecha_consentimiento = timezone.now()
+        super().save(*args, **kwargs)
+
+    def ordenes_facturadas_recientes(self, hoy=None):
+        conf = Configuracion.actual()
+        hoy = hoy or timezone.localdate()
+        desde = sumar_meses(hoy, -conf.recurrente_meses)
+        return Factura.objects.filter(orden__vehiculo__cliente=self, fecha__gte=desde).count()
+
+    def es_recurrente(self, hoy=None):
+        conf = Configuracion.actual()
+        return self.ordenes_facturadas_recientes(hoy) >= conf.recurrente_min_ordenes
+
+    def canales_permitidos(self, marketing=False):
+        canales = []
+        if marketing and not self.acepta_promociones:
+            return canales
+        if self.acepta_correo and self.correo:
+            canales.append("correo")
+        if self.acepta_sms and self.telefono:
+            canales.append("sms")
+        if self.acepta_whatsapp and self.numero_whatsapp:
+            canales.append("whatsapp")
+        return canales
+
+
+VIN_CARACTERES = set("ABCDEFGHJKLMNPRSTUVWXYZ0123456789")
+
+
+def validar_vin(valor):
+    vin = valor.upper()
+    if len(vin) != 17:
+        raise ValidationError("El VIN debe tener 17 caracteres.")
+    if not set(vin) <= VIN_CARACTERES:
+        raise ValidationError("El VIN no puede contener las letras I, O ni Q, ni símbolos.")
+
+
+class Vehiculo(models.Model):
+    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="vehiculos")
+    vin = models.CharField("VIN", max_length=17, unique=True, validators=[validar_vin])
+    marca = models.CharField(max_length=40, default="BMW")
+    modelo = models.CharField(max_length=60, help_text="Ej. 330i, X5 xDrive40i")
+    anio = models.PositiveSmallIntegerField("Año")
+    chasis = models.CharField("Código de chasis", max_length=10, blank=True, help_text="Ej. G20, F30, E46")
+    motor = models.CharField(max_length=40, blank=True, help_text="Ej. B58, N55")
+    color = models.CharField(max_length=30, blank=True)
+    placas = models.CharField(max_length=15, blank=True)
+    kilometraje = models.PositiveIntegerField("Odómetro actual", default=0)
+    fecha_kilometraje = models.DateField("Fecha de la lectura", null=True, blank=True)
+    notas = models.TextField(blank=True)
+    activo = models.BooleanField(default=True, help_text="Desmarcar si el cliente vendió el auto.")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["marca", "modelo"]
+        verbose_name = "vehículo"
+
+    def __str__(self):
+        return f"{self.anio} {self.marca} {self.modelo} ({self.placas or self.vin[-6:]})"
+
+    def get_absolute_url(self):
+        return reverse("vehiculo_detalle", args=[self.pk])
+
+    def save(self, *args, **kwargs):
+        self.vin = self.vin.upper().strip()
+        self.placas = self.placas.upper().strip()
+        super().save(*args, **kwargs)
+
+    def registrar_lectura(self, lectura, fecha=None):
+        if lectura and lectura >= self.kilometraje:
+            self.kilometraje = lectura
+            self.fecha_kilometraje = fecha or timezone.localdate()
+            self.save(update_fields=["kilometraje", "fecha_kilometraje"])
+
+    def uso_diario(self):
+        """Promedio de distancia por día según las dos lecturas más separadas del historial."""
+        lecturas = list(self.ordenes.exclude(kilometraje_entrada=0)
+                        .order_by("fecha_entrada").values_list("fecha_entrada", "kilometraje_entrada"))
+        if self.fecha_kilometraje:
+            lecturas.append((self.fecha_kilometraje, self.kilometraje))
+        if len(lecturas) < 2:
+            return None
+        (f0, k0), (f1, k1) = lecturas[0], lecturas[-1]
+        dias = (f1 - f0).days
+        if dias < 30 or k1 <= k0:
+            return None
+        return (k1 - k0) / dias
+
+    def kilometraje_estimado(self, hoy=None):
+        hoy = hoy or timezone.localdate()
+        uso = self.uso_diario()
+        if not uso or not self.fecha_kilometraje:
+            return self.kilometraje
+        return int(self.kilometraje + uso * (hoy - self.fecha_kilometraje).days)
+
+
+# ---------------------------------------------------------------------------
+# Catálogo de servicios programados
+# ---------------------------------------------------------------------------
+class TipoServicio(models.Model):
+    nombre = models.CharField(max_length=80, unique=True)
+    descripcion = models.CharField(max_length=200, blank=True)
+    intervalo_distancia = models.PositiveIntegerField("Intervalo en millas/km", null=True, blank=True)
+    intervalo_meses = models.PositiveSmallIntegerField(null=True, blank=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name = "tipo de servicio"
+        verbose_name_plural = "tipos de servicio"
+
+    def __str__(self):
+        return self.nombre
+
+
+# ---------------------------------------------------------------------------
+# Órdenes de servicio
+# ---------------------------------------------------------------------------
+class OrdenServicio(models.Model):
+    ABIERTA, EN_PROCESO, TERMINADA, FACTURADA, CANCELADA = "abierta", "en_proceso", "terminada", "facturada", "cancelada"
+    ESTATUS = [
+        (ABIERTA, "Abierta"),
+        (EN_PROCESO, "En proceso"),
+        (TERMINADA, "Terminada"),
+        (FACTURADA, "Facturada"),
+        (CANCELADA, "Cancelada"),
+    ]
+    vehiculo = models.ForeignKey(Vehiculo, on_delete=models.PROTECT, related_name="ordenes")
+    fecha_entrada = models.DateField(default=timezone.localdate)
+    kilometraje_entrada = models.PositiveIntegerField("Odómetro de entrada", default=0)
+    queja_cliente = models.TextField("Motivo de visita / queja del cliente", blank=True)
+    diagnostico = models.TextField(blank=True)
+    trabajo_realizado = models.TextField(blank=True)
+    recomendaciones = models.TextField(blank=True, help_text="Trabajos sugeridos para la próxima visita.")
+    servicios = models.ManyToManyField(TipoServicio, blank=True, related_name="ordenes",
+                                       help_text="Servicios programados realizados; generan el próximo recordatorio.")
+    tecnico = models.CharField("Técnico", max_length=80, blank=True)
+    estatus = models.CharField(max_length=12, choices=ESTATUS, default=ABIERTA)
+    aplicar_descuento_recurrente = models.BooleanField(default=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha_entrada", "-pk"]
+        verbose_name = "orden de servicio"
+        verbose_name_plural = "órdenes de servicio"
+
+    def __str__(self):
+        return f"Orden {self.folio}"
+
+    @property
+    def folio(self):
+        return f"OS-{self.pk:05d}" if self.pk else "OS-nueva"
+
+    @property
+    def cliente(self):
+        return self.vehiculo.cliente
+
+    def get_absolute_url(self):
+        return reverse("orden_detalle", args=[self.pk])
+
+    @property
+    def editable(self):
+        return self.estatus not in (self.FACTURADA, self.CANCELADA)
+
+    def calcular_totales(self):
+        """Devuelve el desglose de la orden según las reglas de impuesto de la configuración."""
+        conf = Configuracion.actual()
+        subt = {"parte": Decimal("0"), "mano_obra": Decimal("0"), "consumible": Decimal("0")}
+        for r in self.renglones.all():
+            subt[r.tipo] += r.importe
+        descuento = Decimal("0")
+        recurrente = self.cliente.es_recurrente()
+        if self.aplicar_descuento_recurrente and recurrente and conf.descuento_recurrente_pct:
+            descuento = redondear(subt["mano_obra"] * conf.descuento_recurrente_pct / 100)
+        base = subt["parte"] + subt["consumible"]
+        if conf.gravar_mano_obra:
+            base += subt["mano_obra"] - descuento
+        impuesto = redondear(base * conf.tasa_sales_tax / 100)
+        subtotal = sum(subt.values())
+        total = subtotal - descuento + impuesto
+        return {
+            "partes": redondear(subt["parte"]),
+            "mano_obra": redondear(subt["mano_obra"]),
+            "consumibles": redondear(subt["consumible"]),
+            "subtotal": redondear(subtotal),
+            "descuento": descuento,
+            "descuento_pct": conf.descuento_recurrente_pct if descuento else Decimal("0"),
+            "base_gravable": redondear(base),
+            "tasa": conf.tasa_sales_tax,
+            "impuesto": impuesto,
+            "total": redondear(total),
+            "recurrente": recurrente,
+        }
+
+    @transaction.atomic
+    def facturar(self):
+        if hasattr(self, "factura"):
+            return self.factura
+        if not self.renglones.exists():
+            raise ValidationError("La orden no tiene renglones para facturar.")
+        t = self.calcular_totales()
+        factura = Factura.objects.create(
+            orden=self,
+            subtotal_partes=t["partes"],
+            subtotal_mano_obra=t["mano_obra"],
+            subtotal_consumibles=t["consumibles"],
+            descuento=t["descuento"],
+            base_gravable=t["base_gravable"],
+            tasa_impuesto=t["tasa"],
+            impuesto=t["impuesto"],
+            total=t["total"],
+        )
+        self.estatus = self.FACTURADA
+        self.save(update_fields=["estatus"])
+        self.vehiculo.registrar_lectura(self.kilometraje_entrada, self.fecha_entrada)
+        self.programar_recordatorios()
+        return factura
+
+    def programar_recordatorios(self):
+        for servicio in self.servicios.filter(activo=True):
+            Recordatorio.objects.filter(vehiculo=self.vehiculo, tipo_servicio=servicio,
+                                        estatus__in=[Recordatorio.PENDIENTE, Recordatorio.ENVIADO]
+                                        ).update(estatus=Recordatorio.COMPLETADO)
+            fecha = sumar_meses(self.fecha_entrada, servicio.intervalo_meses) if servicio.intervalo_meses else None
+            distancia = (self.kilometraje_entrada + servicio.intervalo_distancia
+                         if servicio.intervalo_distancia and self.kilometraje_entrada else None)
+            if fecha or distancia:
+                Recordatorio.objects.create(vehiculo=self.vehiculo, tipo_servicio=servicio, orden_origen=self,
+                                            fecha_objetivo=fecha, distancia_objetivo=distancia)
+
+
+class RenglonOrden(models.Model):
+    TIPOS = [("parte", "Parte"), ("mano_obra", "Mano de obra"), ("consumible", "Consumibles / shop supplies")]
+    orden = models.ForeignKey(OrdenServicio, on_delete=models.CASCADE, related_name="renglones")
+    tipo = models.CharField(max_length=12, choices=TIPOS, default="parte")
+    descripcion = models.CharField("Descripción", max_length=200)
+    numero_parte = models.CharField("No. de parte", max_length=40, blank=True)
+    cantidad = models.DecimalField(max_digits=8, decimal_places=2, default=1,
+                                   help_text="Para mano de obra: horas")
+    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "renglón"
+        verbose_name_plural = "renglones"
+
+    def __str__(self):
+        return self.descripcion
+
+    @property
+    def importe(self):
+        return redondear((self.cantidad or 0) * (self.precio_unitario or 0))
+
+
+# ---------------------------------------------------------------------------
+# Facturación (Texas: factura separada, tax sobre partes y consumibles)
+# ---------------------------------------------------------------------------
+class Factura(models.Model):
+    METODOS = [("", "—"), ("efectivo", "Efectivo"), ("tarjeta", "Tarjeta"), ("cheque", "Cheque"),
+               ("transferencia", "Transferencia / Zelle"), ("otro", "Otro")]
+    orden = models.OneToOneField(OrdenServicio, on_delete=models.PROTECT, related_name="factura")
+    fecha = models.DateField(default=timezone.localdate)
+    subtotal_partes = models.DecimalField(max_digits=12, decimal_places=2)
+    subtotal_mano_obra = models.DecimalField(max_digits=12, decimal_places=2)
+    subtotal_consumibles = models.DecimalField(max_digits=12, decimal_places=2)
+    descuento = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    base_gravable = models.DecimalField(max_digits=12, decimal_places=2)
+    tasa_impuesto = models.DecimalField(max_digits=5, decimal_places=3)
+    impuesto = models.DecimalField(max_digits=12, decimal_places=2)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+    pagada = models.BooleanField(default=False)
+    metodo_pago = models.CharField(max_length=15, choices=METODOS, blank=True)
+    fecha_pago = models.DateField(null=True, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"Factura {self.folio}"
+
+    @property
+    def folio(self):
+        return f"F-{self.pk:05d}"
+
+    @property
+    def subtotal(self):
+        return self.subtotal_partes + self.subtotal_mano_obra + self.subtotal_consumibles
+
+    def get_absolute_url(self):
+        return reverse("factura_detalle", args=[self.pk])
+
+
+# ---------------------------------------------------------------------------
+# Recordatorios, promociones y bitácora de mensajes
+# ---------------------------------------------------------------------------
+class Recordatorio(models.Model):
+    PENDIENTE, ENVIADO, COMPLETADO, DESCARTADO = "pendiente", "enviado", "completado", "descartado"
+    ESTATUS = [(PENDIENTE, "Pendiente"), (ENVIADO, "Enviado"), (COMPLETADO, "Completado"), (DESCARTADO, "Descartado")]
+    vehiculo = models.ForeignKey(Vehiculo, on_delete=models.CASCADE, related_name="recordatorios")
+    tipo_servicio = models.ForeignKey(TipoServicio, on_delete=models.CASCADE)
+    orden_origen = models.ForeignKey(OrdenServicio, on_delete=models.SET_NULL, null=True, blank=True)
+    fecha_objetivo = models.DateField(null=True, blank=True)
+    distancia_objetivo = models.PositiveIntegerField(null=True, blank=True)
+    estatus = models.CharField(max_length=12, choices=ESTATUS, default=PENDIENTE)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["fecha_objetivo"]
+
+    def __str__(self):
+        return f"{self.tipo_servicio} · {self.vehiculo}"
+
+    def vence(self, hoy=None):
+        """True si ya toca avisar, por fecha o por kilometraje estimado."""
+        conf = Configuracion.actual()
+        hoy = hoy or timezone.localdate()
+        limite = hoy + timedelta(days=conf.dias_anticipacion_recordatorio)
+        if self.fecha_objetivo and self.fecha_objetivo <= limite:
+            return True
+        if self.distancia_objetivo:
+            margen = 500 if conf.unidad_distancia == "mi" else 800
+            if self.vehiculo.kilometraje_estimado(hoy) >= self.distancia_objetivo - margen:
+                return True
+        return False
+
+
+class Promocion(models.Model):
+    titulo = models.CharField(max_length=120)
+    mensaje = models.TextField(help_text="Puedes usar {nombre} y {descuento}.")
+    descuento_pct = models.DecimalField("Descuento (%)", max_digits=5, decimal_places=2, default=Decimal("10"))
+    codigo = models.CharField(max_length=20, blank=True, help_text="Código que el cliente menciona al llegar.")
+    vigente_desde = models.DateField(default=timezone.localdate)
+    vigente_hasta = models.DateField()
+    solo_recurrentes = models.BooleanField(default=True)
+    activa = models.BooleanField(default=True)
+    ultimo_envio = models.DateTimeField(null=True, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-vigente_desde"]
+        verbose_name = "promoción"
+        verbose_name_plural = "promociones"
+
+    def __str__(self):
+        return self.titulo
+
+    def texto_para(self, cliente):
+        texto = self.mensaje.replace("{nombre}", cliente.nombre).replace(
+            "{descuento}", f"{Decimal(str(self.descuento_pct)).normalize():f}%")
+        if self.codigo:
+            texto += f"\nCódigo: {self.codigo}"
+        texto += f"\nVálido hasta {self.vigente_hasta:%d/%m/%Y}."
+        return texto
+
+    def destinatarios(self):
+        clientes = Cliente.objects.filter(acepta_promociones=True)
+        if self.solo_recurrentes:
+            clientes = [c for c in clientes if c.es_recurrente()]
+        return list(clientes)
+
+
+class Mensaje(models.Model):
+    CANALES = [("correo", "Correo"), ("sms", "SMS"), ("whatsapp", "WhatsApp")]
+    TIPOS = [("recordatorio", "Recordatorio"), ("promocion", "Promoción"), ("factura", "Factura"), ("otro", "Otro")]
+    ESTATUS = [("enviado", "Enviado"), ("simulado", "Simulado (sin proveedor)"), ("error", "Error")]
+    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="mensajes")
+    canal = models.CharField(max_length=10, choices=CANALES)
+    tipo = models.CharField(max_length=12, choices=TIPOS, default="otro")
+    destino = models.CharField(max_length=120)
+    asunto = models.CharField(max_length=200, blank=True)
+    cuerpo = models.TextField()
+    estatus = models.CharField(max_length=10, choices=ESTATUS)
+    detalle = models.CharField(max_length=300, blank=True)
+    recordatorio = models.ForeignKey(Recordatorio, null=True, blank=True, on_delete=models.SET_NULL)
+    promocion = models.ForeignKey(Promocion, null=True, blank=True, on_delete=models.SET_NULL, related_name="envios")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado"]
+
+    def __str__(self):
+        return f"{self.get_canal_display()} a {self.cliente} ({self.get_estatus_display()})"

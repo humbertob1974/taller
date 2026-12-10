@@ -1,0 +1,5 @@
+Django>=5.2,<6
+reportlab>=4.2
+# Para producción con PostgreSQL:
+# psycopg[binary]>=3.2
+# gunicorn>=23

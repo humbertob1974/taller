@@ -1,0 +1,30 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>{{ v.anio }} {{ v.marca }} {{ v.modelo }} {% if v.chasis %}<span class="suave">({{ v.chasis }})</span>{% endif %}</h1>
+<div class="acciones"><a class="btn" href="{% url 'orden_nueva' v.pk %}">+ Nueva orden de servicio</a><a class="btn sec" href="{% url 'vehiculo_editar' v.pk %}">Editar</a></div>
+<div class="dos">
+<div class="tarjeta"><dl>
+<dt>Cliente</dt><dd><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a> · {{ v.cliente.telefono }}</dd>
+<dt>VIN</dt><dd>{{ v.vin }}</dd><dt>Placas</dt><dd>{{ v.placas|default:"—" }}</dd>
+<dt>Motor</dt><dd>{{ v.motor|default:"—" }}</dd><dt>Color</dt><dd>{{ v.color|default:"—" }}</dd>
+<dt>Notas</dt><dd>{{ v.notas|linebreaksbr|default:"—" }}</dd>
+</dl></div>
+<div class="tarjeta"><dl>
+<dt>Odómetro registrado</dt><dd>{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }} ({{ v.fecha_kilometraje|date:"d/m/Y"|default:"sin fecha" }})</dd>
+<dt>Estimado hoy</dt><dd>{{ estimado|intcomma }} {{ conf.unidad_distancia }}</dd>
+<dt>Próximos servicios</dt><dd>{% for r in recordatorios %}{% if r.estatus != 'completado' %}{{ r.tipo_servicio }}: {{ r.fecha_objetivo|date:"d/m/Y"|default:"" }}{% if r.distancia_objetivo %} / {{ r.distancia_objetivo|intcomma }} {{ conf.unidad_distancia }}{% endif %} <span class="etq {{ r.estatus }}">{{ r.get_estatus_display }}</span><br>{% endif %}{% empty %}—{% endfor %}</dd>
+</dl></div>
+</div>
+<h2>Historial de servicios</h2>
+{% for o in ordenes %}
+<div class="tarjeta">
+<div class="acciones" style="margin:0 0 8px"><strong><a href="{{ o.get_absolute_url }}">{{ o.folio }}</a></strong> · {{ o.fecha_entrada|date:"d/m/Y" }} · {{ o.kilometraje_entrada|intcomma }} {{ conf.unidad_distancia }}
+<span class="etq {{ o.estatus }}">{{ o.get_estatus_display }}</span>{% if o.factura %}<a href="{{ o.factura.get_absolute_url }}">{{ o.factura.folio }} · ${{ o.factura.total|floatformat:2|intcomma }}</a>{% endif %}</div>
+{% if o.queja_cliente %}<div><span class="suave">Motivo:</span> {{ o.queja_cliente }}</div>{% endif %}
+{% if o.trabajo_realizado %}<div><span class="suave">Trabajo:</span> {{ o.trabajo_realizado }}</div>{% endif %}
+{% if o.servicios.all %}<div><span class="suave">Servicios programados:</span> {{ o.servicios.all|join:", " }}</div>{% endif %}
+<div class="suave">{% for r in o.renglones.all %}{{ r.descripcion }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+{% if o.recomendaciones %}<div><span class="suave">Recomendado:</span> {{ o.recomendaciones }}</div>{% endif %}
+</div>
+{% empty %}<p class="suave">Este vehículo aún no tiene servicios registrados.</p>{% endfor %}
+{% endblock %}

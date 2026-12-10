@@ -1,0 +1,62 @@
+{% load humanize %}<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}{{ conf.nombre_taller }}{% endblock %}</title>
+<style>
+:root{--azul:#1c69d4;--oscuro:#0f1b2d;--gris:#f3f5f8;--borde:#d9dee6;--texto:#1d2633;--suave:#5b6675;--ok:#1d8a4e;--alerta:#c97a00;--error:#c0392b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:var(--gris);font-size:15px}
+header{background:var(--oscuro);color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;flex-wrap:wrap}
+header .marca{font-weight:700;padding:14px 0;border-left:4px solid var(--azul);padding-left:10px}
+header nav a{color:#cfd8e3;text-decoration:none;padding:16px 8px;display:inline-block}header nav a:hover,header nav a.activo{color:#fff;box-shadow:inset 0 -3px 0 var(--azul)}
+header .usuario{margin-left:auto;font-size:13px;color:#9fb0c4}header .usuario button{background:none;border:0;color:#9fb0c4;cursor:pointer;text-decoration:underline}
+main{max-width:1200px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:4px 0 16px}h2{font-size:17px;margin:24px 0 10px}
+.tarjeta{background:#fff;border:1px solid var(--borde);border-radius:8px;padding:16px;margin-bottom:16px}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi .valor{font-size:24px;font-weight:700}.kpi .etiqueta{color:var(--suave);font-size:13px}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borde);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;color:var(--suave);background:#fafbfc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+a{color:var(--azul)}.btn{display:inline-block;background:var(--azul);color:#fff;border:0;border-radius:6px;padding:8px 14px;text-decoration:none;cursor:pointer;font-size:14px}
+.btn.sec{background:#fff;color:var(--azul);border:1px solid var(--azul)}.btn.peq{padding:4px 10px;font-size:13px}.btn.verde{background:var(--ok)}
+.acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.etq{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#e8eef7;color:var(--azul)}
+.etq.abierta{background:#e8eef7}.etq.en_proceso{background:#fff4dc;color:var(--alerta)}.etq.terminada{background:#e3f5ea;color:var(--ok)}.etq.facturada{background:#eceff3;color:var(--suave)}.etq.cancelada{background:#fbe5e2;color:var(--error)}
+.etq.simulado{background:#fff4dc;color:var(--alerta)}.etq.enviado{background:#e3f5ea;color:var(--ok)}.etq.error{background:#fbe5e2;color:var(--error)}.etq.vence{background:#fbe5e2;color:var(--error)}
+.mensajes li{list-style:none;padding:10px 14px;border-radius:6px;margin-bottom:8px;background:#e3f5ea}.mensajes li.error{background:#fbe5e2}.mensajes li.warning{background:#fff4dc}.mensajes{padding:0}
+form p{margin:0 0 12px}form label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
+input[type=text],input[type=email],input[type=number],input[type=date],input[type=password],select,textarea{width:100%;max-width:520px;padding:7px 9px;border:1px solid var(--borde);border-radius:6px;font:inherit}
+td input,td select{max-width:none}.helptext{display:block;color:var(--suave);font-size:12px}
+.errorlist{color:var(--error);padding-left:16px;margin:4px 0}.suave{color:var(--suave)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.dos{grid-template-columns:1fr}}
+dl{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0}dt{color:var(--suave)}dd{margin:0}
+ul.check{list-style:none;padding:0;columns:2}ul.check label{font-weight:400;display:inline}
+@media print{header,.acciones,.no-imprimir{display:none}main{padding:0}.tarjeta{border:0}}
+</style>
+</head>
+<body>
+{% if user.is_authenticated %}
+<header>
+  <div class="marca">{{ conf.nombre_taller }}</div>
+  <nav>
+    {% with u=request.resolver_match.url_name %}
+    <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}">Inicio</a>
+    <a href="{% url 'clientes' %}" class="{% if 'cliente' in u or 'vehiculo' in u %}activo{% endif %}">Clientes</a>
+    <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}">Órdenes</a>
+    <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}">Facturas</a>
+    <a href="{% url 'recordatorios' %}" class="{% if 'recordatorio' in u %}activo{% endif %}">Recordatorios</a>
+    <a href="{% url 'promociones' %}" class="{% if 'promocion' in u %}activo{% endif %}">Promociones</a>
+    <a href="{% url 'bitacora' %}" class="{% if u == 'bitacora' %}activo{% endif %}">Mensajes</a>
+    {% if user.is_staff %}<a href="/admin/">Configuración</a>{% endif %}
+    {% endwith %}
+  </nav>
+  <div class="usuario">{{ user.get_username }}
+    <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button>Salir</button></form></div>
+</header>
+{% endif %}
+<main>
+{% if messages %}<ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>Órdenes de servicio</h1>
+<div class="acciones"><a class="btn peq {% if estatus %}sec{% endif %}" href="?">Todas</a>
+{% for val, nom in opciones %}<a class="btn peq {% if estatus != val %}sec{% endif %}" href="?estatus={{ val }}">{{ nom }}</a>{% endfor %}
+<span class="suave">Para abrir una orden nueva, entra al vehículo del cliente.</span></div>
+<table><tr><th>Orden</th><th>Entrada</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Estatus</th></tr>
+{% for o in ordenes %}<tr><td><a href="{{ o.get_absolute_url }}">{{ o.folio }}</a></td><td>{{ o.fecha_entrada|date:"d/m/Y" }}</td><td>{{ o.vehiculo.cliente }}</td>
+<td>{{ o.vehiculo }}</td><td>{{ o.tecnico }}</td><td><span class="etq {{ o.estatus }}">{{ o.get_estatus_display }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="suave">Sin órdenes.</td></tr>{% endfor %}</table>
+{% endblock %}

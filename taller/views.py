@@ -1,0 +1,279 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db.models import Q, Sum
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import mensajeria
+from .factura_pdf import generar_pdf
+from .forms import ClienteForm, OrdenForm, PagoForm, PromocionForm, RenglonFormSet, VehiculoForm
+from .models import Cliente, Factura, Mensaje, OrdenServicio, Promocion, Recordatorio, Vehiculo
+
+
+@login_required
+def inicio(request):
+    hoy = timezone.localdate()
+    pendientes = Recordatorio.objects.filter(estatus=Recordatorio.PENDIENTE).select_related(
+        "vehiculo__cliente", "tipo_servicio")
+    por_vencer = [r for r in pendientes if r.vence(hoy)]
+    inicio_mes = hoy.replace(day=1)
+    ventas_mes = Factura.objects.filter(fecha__gte=inicio_mes).aggregate(t=Sum("total"))["t"] or 0
+    por_cobrar = Factura.objects.filter(pagada=False)
+    return render(request, "taller/inicio.html", {
+        "ordenes_abiertas": OrdenServicio.objects.filter(
+            estatus__in=[OrdenServicio.ABIERTA, OrdenServicio.EN_PROCESO, OrdenServicio.TERMINADA]
+        ).select_related("vehiculo__cliente"),
+        "por_vencer": por_vencer[:15],
+        "num_por_vencer": len(por_vencer),
+        "ventas_mes": ventas_mes,
+        "por_cobrar": por_cobrar.aggregate(t=Sum("total"))["t"] or 0,
+        "num_por_cobrar": por_cobrar.count(),
+        "facturas": Factura.objects.select_related("orden__vehiculo__cliente")[:8],
+        "num_clientes": Cliente.objects.count(),
+        "num_vehiculos": Vehiculo.objects.filter(activo=True).count(),
+    })
+
+
+# ----------------------------------------------------------------- Clientes
+@login_required
+def clientes(request):
+    q = request.GET.get("q", "").strip()
+    qs = Cliente.objects.all()
+    if q:
+        qs = qs.filter(Q(nombre__icontains=q) | Q(apellidos__icontains=q) | Q(telefono__icontains=q)
+                       | Q(correo__icontains=q) | Q(empresa__icontains=q) | Q(vehiculos__vin__icontains=q)
+                       | Q(vehiculos__placas__icontains=q) | Q(vehiculos__modelo__icontains=q)).distinct()
+    return render(request, "taller/clientes.html", {"clientes": qs.prefetch_related("vehiculos")[:200], "q": q})
+
+
+@login_required
+def cliente_form(request, pk=None):
+    cliente = get_object_or_404(Cliente, pk=pk) if pk else None
+    form = ClienteForm(request.POST or None, instance=cliente)
+    if request.method == "POST" and form.is_valid():
+        cliente = form.save()
+        messages.success(request, "Cliente guardado.")
+        if not pk:
+            return redirect("vehiculo_nuevo", cliente_pk=cliente.pk)
+        return redirect(cliente)
+    return render(request, "taller/form.html", {
+        "form": form, "titulo": f"Editar {cliente}" if cliente else "Nuevo cliente",
+        "cancelar": cliente.get_absolute_url() if cliente else "/clientes/"})
+
+
+@login_required
+def cliente_detalle(request, pk):
+    cliente = get_object_or_404(Cliente, pk=pk)
+    return render(request, "taller/cliente_detalle.html", {
+        "cliente": cliente,
+        "vehiculos": cliente.vehiculos.all(),
+        "facturas": Factura.objects.filter(orden__vehiculo__cliente=cliente).select_related("orden__vehiculo"),
+        "mensajes": cliente.mensajes.all()[:20],
+        "recurrente": cliente.es_recurrente(),
+        "visitas": cliente.ordenes_facturadas_recientes(),
+    })
+
+
+# ---------------------------------------------------------------- Vehículos
+@login_required
+def vehiculo_form(request, pk=None, cliente_pk=None):
+    vehiculo = get_object_or_404(Vehiculo, pk=pk) if pk else None
+    inicial = {"cliente": cliente_pk} if cliente_pk else {}
+    form = VehiculoForm(request.POST or None, instance=vehiculo, initial=inicial)
+    if request.method == "POST" and form.is_valid():
+        vehiculo = form.save(commit=False)
+        if "kilometraje" in form.changed_data or not vehiculo.fecha_kilometraje:
+            vehiculo.fecha_kilometraje = timezone.localdate()
+        vehiculo.save()
+        messages.success(request, "Vehículo guardado.")
+        return redirect(vehiculo)
+    return render(request, "taller/form.html", {
+        "form": form, "titulo": f"Editar {vehiculo}" if vehiculo else "Nuevo vehículo",
+        "cancelar": vehiculo.get_absolute_url() if vehiculo else "/clientes/"})
+
+
+@login_required
+def vehiculo_detalle(request, pk):
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
+    return render(request, "taller/vehiculo_detalle.html", {
+        "v": v,
+        "ordenes": v.ordenes.prefetch_related("renglones", "servicios").select_related("factura"),
+        "recordatorios": v.recordatorios.exclude(estatus=Recordatorio.DESCARTADO).select_related("tipo_servicio"),
+        "estimado": v.kilometraje_estimado(),
+    })
+
+
+# ------------------------------------------------------------------ Órdenes
+@login_required
+def ordenes(request):
+    estatus = request.GET.get("estatus", "")
+    qs = OrdenServicio.objects.select_related("vehiculo__cliente")
+    if estatus:
+        qs = qs.filter(estatus=estatus)
+    return render(request, "taller/ordenes.html", {"ordenes": qs[:300], "estatus": estatus,
+                                                   "opciones": OrdenServicio.ESTATUS})
+
+
+@login_required
+def orden_nueva(request, vehiculo_pk):
+    v = get_object_or_404(Vehiculo, pk=vehiculo_pk)
+    orden = OrdenServicio.objects.create(vehiculo=v, kilometraje_entrada=v.kilometraje_estimado())
+    return redirect("orden_editar", pk=orden.pk)
+
+
+@login_required
+def orden_editar(request, pk):
+    orden = get_object_or_404(OrdenServicio, pk=pk)
+    if not orden.editable:
+        messages.warning(request, "La orden ya está facturada o cancelada; no se puede editar.")
+        return redirect(orden)
+    form = OrdenForm(request.POST or None, instance=orden)
+    formset = RenglonFormSet(request.POST or None, instance=orden)
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        form.save()
+        formset.save()
+        orden.vehiculo.registrar_lectura(orden.kilometraje_entrada, orden.fecha_entrada)
+        messages.success(request, "Orden guardada.")
+        if "facturar" in request.POST:
+            return facturar_orden(request, orden)
+        return redirect(orden)
+    return render(request, "taller/orden_editar.html", {"orden": orden, "form": form, "formset": formset})
+
+
+@login_required
+def orden_detalle(request, pk):
+    orden = get_object_or_404(OrdenServicio.objects.select_related("vehiculo__cliente"), pk=pk)
+    return render(request, "taller/orden_detalle.html", {"orden": orden, "t": orden.calcular_totales()})
+
+
+def facturar_orden(request, orden):
+    try:
+        factura = orden.facturar()
+    except ValidationError as e:
+        messages.error(request, e.messages[0])
+        return redirect("orden_editar", pk=orden.pk)
+    messages.success(request, f"Factura {factura.folio} generada.")
+    return redirect(factura)
+
+
+@login_required
+@require_POST
+def orden_facturar(request, pk):
+    return facturar_orden(request, get_object_or_404(OrdenServicio, pk=pk))
+
+
+# ----------------------------------------------------------------- Facturas
+@login_required
+def facturas(request):
+    qs = Factura.objects.select_related("orden__vehiculo__cliente")
+    if request.GET.get("pendientes"):
+        qs = qs.filter(pagada=False)
+    return render(request, "taller/facturas.html", {"facturas": qs[:300]})
+
+
+@login_required
+def factura_detalle(request, pk):
+    f = get_object_or_404(Factura.objects.select_related("orden__vehiculo__cliente"), pk=pk)
+    form = PagoForm(request.POST or None, instance=f)
+    if request.method == "POST" and form.is_valid():
+        f = form.save(commit=False)
+        if f.pagada and not f.fecha_pago:
+            f.fecha_pago = timezone.localdate()
+        f.save()
+        messages.success(request, "Pago registrado.")
+        return redirect(f)
+    return render(request, "taller/factura_detalle.html", {"f": f, "orden": f.orden, "form": form})
+
+
+@login_required
+def factura_pdf(request, pk):
+    f = get_object_or_404(Factura, pk=pk)
+    resp = HttpResponse(generar_pdf(f), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="{f.folio}.pdf"'
+    return resp
+
+
+@login_required
+@require_POST
+def factura_enviar(request, pk):
+    f = get_object_or_404(Factura, pk=pk)
+    c = f.orden.cliente
+    if not c.correo:
+        messages.error(request, "El cliente no tiene correo registrado.")
+        return redirect(f)
+    from django.conf import settings
+    from django.core.mail import EmailMessage
+
+    msg = EmailMessage(f"Factura {f.folio}", f"Hola {c.nombre}, adjuntamos su factura {f.folio} por ${f.total:,.2f}.",
+                       settings.DEFAULT_FROM_EMAIL, [c.correo])
+    msg.attach(f"{f.folio}.pdf", generar_pdf(f), "application/pdf")
+    msg.send()
+    Mensaje.objects.create(cliente=c, canal="correo", tipo="factura", destino=c.correo, asunto=msg.subject,
+                           cuerpo=msg.body, estatus="enviado" if "smtp" in settings.EMAIL_BACKEND else "simulado")
+    messages.success(request, f"Factura enviada a {c.correo}.")
+    return redirect(f)
+
+
+# -------------------------------------------------- Recordatorios y promos
+@login_required
+def recordatorios(request):
+    hoy = timezone.localdate()
+    pendientes = list(Recordatorio.objects.filter(estatus=Recordatorio.PENDIENTE).select_related(
+        "vehiculo__cliente", "tipo_servicio"))
+    for r in pendientes:
+        r.ya_vence = r.vence(hoy)
+    pendientes.sort(key=lambda r: (not r.ya_vence, r.fecha_objetivo or hoy))
+    enviados = Recordatorio.objects.filter(estatus=Recordatorio.ENVIADO).select_related(
+        "vehiculo__cliente", "tipo_servicio").order_by("-enviado_en")[:50]
+    return render(request, "taller/recordatorios.html", {"pendientes": pendientes, "enviados": enviados})
+
+
+@login_required
+@require_POST
+def recordatorios_enviar(request):
+    ids = request.POST.getlist("ids") if "seleccion" in request.POST else []
+    if "seleccion" in request.POST and not ids:
+        messages.warning(request, "No marcaste ningún recordatorio.")
+        return redirect("recordatorios")
+    avisados, n = mensajeria.procesar_recordatorios(forzar_ids=[int(i) for i in ids] if ids else None)
+    messages.success(request, f"{avisados} recordatorios enviados ({n} mensajes).")
+    return redirect("recordatorios")
+
+
+@login_required
+@require_POST
+def recordatorio_descartar(request, pk):
+    r = get_object_or_404(Recordatorio, pk=pk)
+    r.estatus = Recordatorio.DESCARTADO
+    r.save(update_fields=["estatus"])
+    return redirect(request.POST.get("next") or "recordatorios")
+
+
+@login_required
+def promociones(request):
+    form = PromocionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Promoción creada.")
+        return redirect("promociones")
+    promos = list(Promocion.objects.all()[:50])
+    for p in promos:
+        p.num_destinatarios = len(p.destinatarios())
+    return render(request, "taller/promociones.html", {"promos": promos, "form": form})
+
+
+@login_required
+@require_POST
+def promocion_enviar(request, pk):
+    p = get_object_or_404(Promocion, pk=pk)
+    clientes, n = mensajeria.enviar_promocion(p)
+    messages.success(request, f"Promoción enviada a {clientes} clientes ({n} mensajes).")
+    return redirect("promociones")
+
+
+@login_required
+def bitacora(request):
+    return render(request, "taller/bitacora.html", {"mensajes": Mensaje.objects.select_related("cliente")[:300]})

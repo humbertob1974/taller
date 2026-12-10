@@ -1,0 +1,10 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>Clientes</h1>
+<form method="get" class="acciones"><input type="text" name="q" value="{{ q }}" placeholder="Nombre, teléfono, correo, VIN, placas o modelo" style="max-width:420px">
+<button class="btn sec">Buscar</button><a class="btn" href="{% url 'cliente_nuevo' %}">+ Nuevo cliente</a></form>
+<table><tr><th>Cliente</th><th>Teléfono</th><th>Correo</th><th>Vehículos</th></tr>
+{% for c in clientes %}<tr><td><a href="{{ c.get_absolute_url }}">{{ c.nombre_completo }}</a>{% if c.empresa %}<br><span class="suave">{{ c.empresa }}</span>{% endif %}</td>
+<td>{{ c.telefono }}</td><td>{{ c.correo }}</td><td>{% for v in c.vehiculos.all %}<a href="{{ v.get_absolute_url }}">{{ v }}</a><br>{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="4" class="suave">Sin resultados.</td></tr>{% endfor %}</table>
+{% endblock %}

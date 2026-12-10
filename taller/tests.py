@@ -1,0 +1,149 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
+
+from . import mensajeria
+from .models import (Cliente, Configuracion, Mensaje, OrdenServicio, Promocion, Recordatorio, RenglonOrden,
+                     TipoServicio, Vehiculo, validar_vin)
+
+
+class Base(TestCase):
+    def setUp(self):
+        self.conf = Configuracion.actual()
+        self.cliente = Cliente.objects.create(nombre="Ana", correo="ana@ejemplo.com", telefono="+19565550101",
+                                              acepta_sms=True, acepta_promociones=True)
+        self.v = Vehiculo.objects.create(cliente=self.cliente, vin="WBA8E9G50GNT12345", modelo="328i", anio=2016)
+        self.aceite = TipoServicio.objects.create(nombre="Aceite", intervalo_distancia=10000, intervalo_meses=12)
+
+    def orden(self, fecha=None, millas=50000, servicios=(), lineas=None):
+        o = OrdenServicio.objects.create(vehiculo=self.v, fecha_entrada=fecha or timezone.localdate(),
+                                         kilometraje_entrada=millas)
+        o.servicios.set(servicios)
+        for tipo, cant, precio in lineas or [("parte", 1, "100"), ("mano_obra", 2, "150"), ("consumible", 1, "10")]:
+            RenglonOrden.objects.create(orden=o, tipo=tipo, descripcion="x", cantidad=Decimal(cant),
+                                        precio_unitario=Decimal(precio))
+        return o
+
+
+class FacturaTexasTests(Base):
+    def test_tax_solo_sobre_partes_y_consumibles(self):
+        f = self.orden().facturar()
+        self.assertEqual(f.base_gravable, Decimal("110.00"))
+        self.assertEqual(f.impuesto, Decimal("9.08"))  # 110 * 8.25%
+        self.assertEqual(f.total, Decimal("419.08"))   # 410 + 9.08
+        self.assertEqual(f.orden.estatus, OrdenServicio.FACTURADA)
+
+    def test_descuento_recurrente_en_tercera_visita(self):
+        hoy = timezone.localdate()
+        self.orden(hoy - timedelta(days=200)).facturar()
+        self.orden(hoy - timedelta(days=100)).facturar()
+        f = self.orden(hoy).facturar()
+        self.assertEqual(f.descuento, Decimal("30.00"))  # 10% de 300 de mano de obra
+        self.assertEqual(f.total, Decimal("389.08"))
+
+    def test_no_factura_orden_vacia(self):
+        o = OrdenServicio.objects.create(vehiculo=self.v)
+        with self.assertRaises(ValidationError):
+            o.facturar()
+
+    def test_facturar_dos_veces_devuelve_la_misma(self):
+        o = self.orden()
+        self.assertEqual(o.facturar().pk, o.facturar().pk)
+
+
+class RecordatorioTests(Base):
+    def test_facturar_programa_siguiente_servicio(self):
+        self.orden(fecha=date(2026, 1, 15), millas=40000, servicios=[self.aceite]).facturar()
+        r = Recordatorio.objects.get()
+        self.assertEqual(r.fecha_objetivo, date(2027, 1, 15))
+        self.assertEqual(r.distancia_objetivo, 50000)
+        self.v.refresh_from_db()
+        self.assertEqual(self.v.kilometraje, 40000)
+
+    def test_envio_cuando_vence_y_bitacora(self):
+        hoy = timezone.localdate()
+        self.orden(fecha=hoy - timedelta(days=362), servicios=[self.aceite]).facturar()
+        avisados, mensajes = mensajeria.procesar_recordatorios()
+        self.assertEqual((avisados, mensajes), (1, 2))  # correo + SMS
+        self.assertEqual(Recordatorio.objects.get().estatus, Recordatorio.ENVIADO)
+        sms = Mensaje.objects.get(canal="sms")
+        self.assertEqual(sms.estatus, "simulado")
+        self.assertIn("STOP", sms.cuerpo)
+
+    def test_no_envia_si_no_vence(self):
+        self.orden(servicios=[self.aceite]).facturar()
+        self.assertEqual(mensajeria.procesar_recordatorios(), (0, 0))
+
+    def test_vence_por_kilometraje_estimado(self):
+        hoy = timezone.localdate()
+        # 9,000 millas en 50 días = 180 mi/día; 100 días después ya pasó el objetivo de 49,000
+        # aunque por fecha falten ~9 meses.
+        self.orden(fecha=hoy - timedelta(days=150), millas=30000, lineas=[("mano_obra", 1, "10")]).facturar()
+        self.orden(fecha=hoy - timedelta(days=100), millas=39000, servicios=[self.aceite]).facturar()
+        r = Recordatorio.objects.get(estatus=Recordatorio.PENDIENTE)
+        self.assertTrue(r.vence(hoy))
+
+    def test_nuevo_servicio_completa_el_anterior(self):
+        hoy = timezone.localdate()
+        self.orden(fecha=hoy - timedelta(days=300), servicios=[self.aceite]).facturar()
+        self.orden(fecha=hoy, millas=58000, servicios=[self.aceite]).facturar()
+        self.assertEqual(Recordatorio.objects.filter(estatus=Recordatorio.PENDIENTE).count(), 1)
+        self.assertEqual(Recordatorio.objects.filter(estatus=Recordatorio.COMPLETADO).count(), 1)
+
+
+class PromocionTests(Base):
+    def test_solo_recurrentes_con_consentimiento(self):
+        otro = Cliente.objects.create(nombre="Luis", correo="luis@ejemplo.com", acepta_promociones=False)
+        Vehiculo.objects.create(cliente=otro, vin="WBA8E9G50GNT99999", modelo="M3", anio=2020)
+        p = Promocion.objects.create(titulo="Frenos", mensaje="Hola {nombre}, {descuento} off",
+                                     descuento_pct=15, vigente_hasta=timezone.localdate() + timedelta(days=6))
+        self.assertEqual(p.destinatarios(), [])  # Ana aún no es recurrente
+        hoy = timezone.localdate()
+        self.orden(hoy - timedelta(days=60)).facturar()
+        self.orden(hoy - timedelta(days=30)).facturar()
+        self.assertEqual(p.destinatarios(), [self.cliente])
+        clientes, mensajes = mensajeria.enviar_promocion(p)
+        self.assertEqual((clientes, mensajes), (1, 2))
+        self.assertIn("Hola Ana, 15% off", Mensaje.objects.filter(tipo="promocion").first().cuerpo)
+        self.assertEqual(mensajeria.promociones_de_la_semana(), [])  # ya se envió esta semana
+
+
+class VinTests(TestCase):
+    def test_vin_invalido(self):
+        for vin in ["123", "WBA8E9G50GNT1234O"]:
+            with self.assertRaises(ValidationError):
+                validar_vin(vin)
+        validar_vin("wba8e9g50gnt12345")
+
+
+class VistasTests(Base):
+    def test_flujo_completo_por_web(self):
+        User.objects.create_user("admin", password="clave-segura-123", is_staff=True)
+        self.client.login(username="admin", password="clave-segura-123")
+        for url in ["/", "/clientes/?q=WBA8", f"/clientes/{self.cliente.pk}/", f"/vehiculos/{self.v.pk}/",
+                    "/ordenes/", "/facturas/", "/recordatorios/", "/promociones/", "/mensajes/"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        r = self.client.get(f"/vehiculos/{self.v.pk}/orden/nueva/")
+        o = OrdenServicio.objects.latest("pk")
+        self.assertRedirects(r, f"/ordenes/{o.pk}/editar/")
+        datos = {"fecha_entrada": "2026-12-01", "kilometraje_entrada": "61000", "tecnico": "Beto",
+                 "estatus": "terminada", "aplicar_descuento_recurrente": "on", "servicios": [self.aceite.pk],
+                 "renglones-TOTAL_FORMS": "1", "renglones-INITIAL_FORMS": "0",
+                 "renglones-0-tipo": "mano_obra", "renglones-0-descripcion": "Servicio",
+                 "renglones-0-cantidad": "1", "renglones-0-precio_unitario": "160", "facturar": "1"}
+        r = self.client.post(f"/ordenes/{o.pk}/editar/", datos)
+        o.refresh_from_db()
+        self.assertEqual(o.estatus, OrdenServicio.FACTURADA)
+        self.assertRedirects(r, f"/facturas/{o.factura.pk}/")
+        pdf = self.client.get(f"/facturas/{o.factura.pk}/pdf/")
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertEqual(self.client.get(f"/ordenes/{o.pk}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/facturas/{o.factura.pk}/").status_code, 200)
+
+    def test_requiere_login(self):
+        self.assertEqual(self.client.get("/").status_code, 302)

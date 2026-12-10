@@ -1,0 +1,13 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>Promociones semanales</h1>
+<p class="suave">Cada semana la tarea automática envía las promociones vigentes a los clientes que aceptaron recibirlas. "Solo recurrentes" limita el envío a clientes con {{ conf.recurrente_min_ordenes }} o más facturas en {{ conf.recurrente_meses }} meses.</p>
+<table><tr><th>Promoción</th><th>Descuento</th><th>Vigencia</th><th>Para</th><th>Destinatarios</th><th>Último envío</th><th></th></tr>
+{% for p in promos %}<tr><td><strong>{{ p.titulo }}</strong>{% if not p.activa %} <span class="etq cancelada">Inactiva</span>{% endif %}<br><span class="suave">{{ p.mensaje|truncatechars:90 }}</span></td>
+<td>{{ p.descuento_pct|floatformat:"-2" }}%</td><td>{{ p.vigente_desde|date:"d/m" }} – {{ p.vigente_hasta|date:"d/m/Y" }}</td>
+<td>{{ p.solo_recurrentes|yesno:"Recurrentes,Todos con opt-in" }}</td><td>{{ p.num_destinatarios }}</td><td>{{ p.ultimo_envio|date:"d/m/Y H:i"|default:"—" }}</td>
+<td><form method="post" action="{% url 'promocion_enviar' p.pk %}">{% csrf_token %}<button class="btn peq">Enviar ahora</button></form></td></tr>
+{% empty %}<tr><td colspan="7" class="suave">Sin promociones.</td></tr>{% endfor %}</table>
+<h2>Nueva promoción</h2>
+<div class="tarjeta"><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Crear</button></form></div>
+{% endblock %}
