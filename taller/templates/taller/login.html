@@ -1,8 +1,8 @@
-{% extends "taller/base.html" %}
+{% extends "taller/base.html" %}{% load static %}
 {% block publico %}
 <div class="acceso">
   <div class="arte">
-    <div class="marca" style="padding:0"><div class="logo"><svg class="ic"><use href="#i-orden"/></svg></div><div><b>{{ conf.nombre_taller }}</b><small>Administración del taller</small></div></div>
+    <div><img class="logo-acceso" src="{% static 'taller/logo.png' %}" alt="{{ conf.nombre_taller }}"><div class="franja" style="width:120px;margin-top:18px;border-radius:2px"></div></div>
     <div><h2>Todo tu taller en un solo lugar.</h2><p>Clientes, vehículos, órdenes de servicio, facturas y recordatorios automáticos para que ningún auto se quede sin su mantenimiento.</p></div>
     <small style="color:#7d8aa3">{{ conf.direccion }}</small>
   </div>

@@ -12,9 +12,9 @@ import urllib.parse
 import urllib.request
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.utils import timezone
 
+from .correo import construir
 from .models import Configuracion, Mensaje, Recordatorio
 
 
@@ -39,9 +39,8 @@ def enviar(cliente, canal, asunto, cuerpo, tipo="otro", recordatorio=None, promo
     conf = Configuracion.actual()
     if canal == "correo":
         destino = cliente.correo
-        firma = f"\n\n{conf.nombre_taller}\n{conf.telefono}\n{conf.direccion}".rstrip()
         try:
-            send_mail(asunto, cuerpo + firma, settings.DEFAULT_FROM_EMAIL, [destino])
+            construir(asunto, cuerpo, [destino]).send()
             smtp = settings.EMAIL_BACKEND.endswith("smtp.EmailBackend")
             estatus, detalle = ("enviado", "") if smtp else ("simulado", "Correo en consola (sin SMTP)")
         except Exception as e:  # noqa: BLE001 - se registra cualquier falla del servidor de correo

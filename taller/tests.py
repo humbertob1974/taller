@@ -177,3 +177,14 @@ class ConfiguracionVistasTests(Base):
         User.objects.create_user("beto", password="clave-segura-123")
         self.client.login(username="beto", password="clave-segura-123")
         self.assertEqual(self.client.get("/configuracion/").status_code, 302)
+
+
+class CorreoTests(Base):
+    def test_correo_html_con_logo(self):
+        from django.core import mail
+        from django.test import override_settings
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            mensajeria.enviar(self.cliente, "correo", "Prueba", "Hola Ana")
+        m = mail.outbox[0]
+        self.assertIn("cid:logo", m.alternatives[0][0])
+        self.assertTrue(any(getattr(a, "get", lambda k: None)("Content-ID") == "<logo>" for a in m.attachments))

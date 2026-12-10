@@ -6,7 +6,12 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from pathlib import Path
+
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+LOGO = Path(__file__).resolve().parent / "static" / "taller" / "logo-grande.png"
+AZUL, CELESTE, ROJO = colors.HexColor("#0035a3"), colors.HexColor("#00a8ee"), colors.HexColor("#fe0016")
 
 from .models import Configuracion
 
@@ -29,18 +34,24 @@ def generar_pdf(factura):
                             title=f"Factura {factura.folio}")
     st = getSampleStyleSheet()
     chico = st["Normal"].clone("chico", fontSize=9, leading=11)
+    nombre = st["Normal"].clone("nombre", fontSize=13, leading=15, spaceAfter=3)
     elems = []
 
+    logo = Image(str(LOGO), width=1.05 * inch, height=1.05 * inch * 910 / 1042) if LOGO.exists() else ""
     encabezado = [
-        [Paragraph(f"<b><font size=13>{e(conf.nombre_taller)}</font></b><br/>{e(conf.direccion)}<br/>"
-                   f"{e(conf.telefono)} {e(conf.correo)}<br/>"
-                   + (f"Sales tax permit: {e(conf.permiso_sales_tax)}" if conf.permiso_sales_tax else ""), chico),
+        [logo, [Paragraph(f"<b>{e(conf.nombre_taller)}</b>", nombre),
+                Paragraph(f"{e(conf.direccion)}<br/>{e(conf.telefono)} {e(conf.correo)}<br/>"
+                          + (f"Sales tax permit: {e(conf.permiso_sales_tax)}" if conf.permiso_sales_tax else ""), chico)],
          Paragraph(f"<b><font size=15>INVOICE / FACTURA</font></b><br/>No. <b>{factura.folio}</b><br/>"
                    f"Fecha: {factura.fecha:%m/%d/%Y}<br/>Orden: {orden.folio}", chico)],
     ]
-    t = Table(encabezado, colWidths=[4.1 * inch, 3.2 * inch])
-    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    elems += [t, Spacer(1, 12)]
+    t = Table(encabezado, colWidths=[1.25 * inch, 3.05 * inch, 3.0 * inch])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
+    franja = Table([["", "", ""]], colWidths=[7.3 * inch / 3] * 3, rowHeights=[4])
+    franja.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), CELESTE), ("BACKGROUND", (1, 0), (1, 0), AZUL),
+                                ("BACKGROUND", (2, 0), (2, 0), ROJO), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+    elems += [t, Spacer(1, 8), franja, Spacer(1, 12)]
 
     datos = [
         [Paragraph("<br/>".join(x for x in ["<b>Cliente</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
@@ -68,7 +79,7 @@ def generar_pdf(factura):
                       f"{r.cantidad:g}", dinero(r.precio_unitario), dinero(r.importe)])
     t = Table(filas, colWidths=[1.0 * inch, 2.9 * inch, 1.0 * inch, 0.6 * inch, 0.9 * inch, 0.9 * inch], repeatRows=1)
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1c69d4")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0a0a0c")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("ALIGN", (3, 0), (-1, -1), "RIGHT"),

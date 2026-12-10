@@ -8,6 +8,7 @@ Variables de entorno (todas opcionales en desarrollo):
 Sin credenciales, los correos se escriben en consola y SMS/WhatsApp quedan simulados en la bitácora.
 """
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -92,7 +93,9 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    # En pruebas no hay manifiesto de collectstatic; se usa el almacenamiento simple.
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage" if "test" in sys.argv
+                    else "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -1,15 +1,16 @@
-{% load humanize %}<!DOCTYPE html>
+{% load humanize static %}<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{{ conf.nombre_taller }}{% endblock %}</title>
+<link rel="icon" type="image/png" href="{% static 'taller/favicon.png' %}"><link rel="apple-touch-icon" href="{% static 'taller/icono-180.png' %}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --fondo:#f4f6fa;--panel:#fff;--borde:#e4e8ef;--texto:#101828;--suave:#667085;--tenue:#98a2b3;
-  --azul:#1c69d4;--azul-osc:#0f4fa8;--azul-claro:#eaf2fd;
-  --lateral:#0b1220;--lateral-2:#121b2e;--lateral-txt:#aab4c5;
+  --azul:#0035a3;--azul-osc:#00277a;--azul-claro:#e8eefb;--celeste:#00a8ee;--rojo:#fe0016;
+  --lateral:#0a0a0c;--lateral-2:#15171c;--lateral-txt:#aab4c5;
   --ok:#067647;--ok-f:#ecfdf3;--alerta:#b54708;--alerta-f:#fffaeb;--error:#b42318;--error-f:#fef3f2;--gris-f:#f2f4f7;
   --radio:14px;--sombra:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
 }
@@ -30,8 +31,8 @@ a{color:var(--azul);text-decoration:none}a:hover{text-decoration:underline}
 .nav .grupo{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#5f6b80;margin:18px 10px 6px}
 .nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;color:var(--lateral-txt);font-weight:500;margin-bottom:2px;text-decoration:none}
 .nav a:hover{background:rgba(255,255,255,.06);color:#fff}
-.nav a.activo{background:rgba(43,125,233,.16);color:#fff;box-shadow:inset 3px 0 0 #2b7de9}
-.nav a.activo svg{color:#5aa0ff}
+.nav a.activo{background:rgba(0,168,238,.12);color:#fff;box-shadow:inset 3px 0 0 var(--celeste)}
+.nav a.activo svg{color:var(--celeste)}
 .pie{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:10px}
 .avatar{width:34px;height:34px;border-radius:50%;background:#24324d;color:#fff;display:grid;place-items:center;font-weight:600;text-transform:uppercase}
 .pie .nombre{color:#fff;font-weight:600;font-size:13px}.pie form{margin-left:auto}
@@ -40,6 +41,10 @@ a{color:var(--azul);text-decoration:none}a:hover{text-decoration:underline}
 .barra{display:none}
 main{max-width:1240px;margin:0 auto;padding:28px 32px 48px}
 
+.franja{height:4px;background:linear-gradient(90deg,var(--celeste) 0 33.3%,var(--azul) 33.3% 66.6%,var(--rojo) 66.6%)}
+.marca-logo{padding:22px 20px 16px;text-align:center}
+.marca-logo img{width:150px;max-width:100%;height:auto;display:block;margin:0 auto 10px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
+.marca-logo small{color:var(--lateral-txt);font-size:12px;letter-spacing:.04em}
 /* ---------- Tipografía ---------- */
 h1{font-size:26px;line-height:1.25;margin:0 0 6px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 h2{font-size:16px;margin:30px 0 12px;font-weight:600;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -53,7 +58,7 @@ h2{font-size:16px;margin:30px 0 12px;font-weight:600;display:flex;align-items:ce
 .kpi .icono.verde{background:var(--ok-f);color:var(--ok)}.kpi .icono.ambar{background:var(--alerta-f);color:var(--alerta)}.kpi .icono.rojo{background:var(--error-f);color:var(--error)}.kpi .icono.gris{background:var(--gris-f);color:#344054}
 .kpi .valor{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.kpi .etiqueta{color:var(--suave);font-size:13px}
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--azul);color:#fff;border:1px solid var(--azul);border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.08);transition:background .15s,box-shadow .15s}
-.btn:hover{background:var(--azul-osc);text-decoration:none;box-shadow:0 4px 10px rgba(28,105,212,.25)}
+.btn:hover{background:var(--azul-osc);text-decoration:none;box-shadow:0 4px 10px rgba(0,53,163,.25)}
 .btn.sec{background:#fff;color:#344054;border-color:#d0d5dd}.btn.sec:hover{background:#f9fafb;box-shadow:var(--sombra)}
 .btn.verde{background:#079455;border-color:#079455}.btn.verde:hover{background:#067647}
 .btn.peq{padding:5px 11px;font-size:13px;border-radius:8px}
@@ -81,7 +86,7 @@ td input,td select{max-width:none}
 form p{margin:0 0 16px}
 label,form p>label{display:block;font-weight:600;font-size:13px;margin-bottom:6px;color:#344054}
 input[type=text],input[type=email],input[type=number],input[type=date],input[type=password],input[type=tel],select,textarea{width:100%;max-width:560px;padding:9px 12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;color:var(--texto);background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:border .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{outline:0;border-color:#84adff;box-shadow:0 0 0 4px rgba(28,105,212,.12)}
+input:focus,select:focus,textarea:focus{outline:0;border-color:#84adff;box-shadow:0 0 0 4px rgba(0,53,163,.12)}
 input[type=checkbox]{width:17px;height:17px;accent-color:var(--azul);vertical-align:-3px;margin-right:6px}
 form p:has(> input[type=checkbox]){display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 form p:has(> input[type=checkbox])>label{margin:0;order:2;font-weight:500}
@@ -108,7 +113,8 @@ ul.check label{font-weight:500;display:inline;margin:0}
 .seccion-form{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:4px 0 14px;grid-column:1/-1}
 /* ---------- Acceso ---------- */
 .acceso{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
-.acceso .arte{background:radial-gradient(1200px 600px at -10% 110%,rgba(43,125,233,.35),transparent 60%),linear-gradient(160deg,#0b1220,#16223b);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between}
+.acceso .arte{background:radial-gradient(900px 500px at 110% -10%,rgba(0,168,238,.18),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(0,53,163,.35),transparent 60%),linear-gradient(160deg,#0a0a0c,#15171c);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between}
+.acceso .arte .logo-acceso{width:240px;max-width:70%;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
 .acceso .arte h2{font-size:34px;line-height:1.15;margin:0 0 14px;letter-spacing:-.02em;display:block}
 .acceso .arte p{color:#b7c2d6;max-width:420px;font-size:15px}
 .acceso .forma{display:grid;place-items:center;padding:32px}
@@ -129,7 +135,8 @@ ul.check label{font-weight:500;display:inline;margin:0}
   .dos,.formulario{grid-template-columns:1fr}
   dl{grid-template-columns:120px 1fr}
   table{display:block;overflow-x:auto;white-space:nowrap}
-  .acceso{grid-template-columns:1fr}.acceso .arte{padding:32px 24px;min-height:auto}.acceso .arte h2{font-size:26px}
+  .acceso{grid-template-columns:1fr}.acceso .arte{padding:32px 24px;min-height:auto}.acceso .arte .logo-acceso{width:240px;max-width:70%;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
+.acceso .arte h2{font-size:26px}
 }
 @media print{.lateral,.barra,.acciones,.no-imprimir{display:none!important}main{padding:0}.tarjeta,table{box-shadow:none}}
 </style>
@@ -140,8 +147,8 @@ ul.check label{font-weight:500;display:inline;margin:0}
 <input type="checkbox" id="menu-toggle">
 <div class="app">
   <aside class="lateral">
-    <div class="marca"><div class="logo"><svg class="ic"><use href="#i-orden"/></svg></div>
-      <div><b>{{ conf.nombre_taller }}</b><small>Administración del taller</small></div></div>
+    <div class="franja"></div>
+    <a href="{% url 'inicio' %}" class="marca-logo"><img src="{% static 'taller/logo.png' %}" alt="{{ conf.nombre_taller }}"><small>Administración del taller</small></a>
     <nav class="nav">
       {% with u=request.resolver_match.url_name %}
       <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}"><svg class="ic"><use href="#i-inicio"/></svg>Inicio</a>
@@ -162,7 +169,7 @@ ul.check label{font-weight:500;display:inline;margin:0}
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Salir" aria-label="Salir"><svg class="ic"><use href="#i-salir"/></svg></button></form></div>
   </aside>
   <div class="contenido">
-    <div class="barra"><label for="menu-toggle" aria-label="Abrir menú"><svg class="ic"><use href="#i-menu"/></svg></label><b>{{ conf.nombre_taller }}</b></div>
+    <div class="barra"><label for="menu-toggle" aria-label="Abrir menú"><svg class="ic"><use href="#i-menu"/></svg></label><img src="{% static 'taller/logo.png' %}" alt="" style="height:34px"><b>{{ conf.nombre_taller }}</b></div>
     <main>
       {% if messages %}<ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
       {% block contenido %}{% endblock %}

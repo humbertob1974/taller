@@ -216,10 +216,11 @@ def factura_enviar(request, pk):
         messages.error(request, "El cliente no tiene correo registrado.")
         return redirect(f)
     from django.conf import settings
-    from django.core.mail import EmailMessage
 
-    msg = EmailMessage(f"Factura {f.folio}", f"Hola {c.nombre}, adjuntamos su factura {f.folio} por ${f.total:,.2f}.",
-                       settings.DEFAULT_FROM_EMAIL, [c.correo])
+    from .correo import construir
+
+    msg = construir(f"Factura {f.folio}", f"Hola {c.nombre}, adjuntamos su factura {f.folio} por ${f.total:,.2f}.\n"
+                    "Gracias por confiar su vehículo en nosotros.", [c.correo])
     msg.attach(f"{f.folio}.pdf", generar_pdf(f), "application/pdf")
     msg.send()
     Mensaje.objects.create(cliente=c, canal="correo", tipo="factura", destino=c.correo, asunto=msg.subject,
