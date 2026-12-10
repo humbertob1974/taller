@@ -27,7 +27,7 @@
 <td>{{ f.tipo }}</td><td>{{ f.descripcion }}{{ f.descripcion.errors }}</td><td>{{ f.numero_parte }}</td><td>{{ f.cantidad }}</td><td>{{ f.precio_unitario }}{{ f.precio_unitario.errors }}</td><td>{{ f.DELETE }}</td></tr>{% endfor %}
 </table>
 <p class="suave">Guarda para agregar más renglones vacíos.</p>
-<div class="acciones"><button class="btn">Guardar</button><button class="btn verde" name="facturar" value="1">Guardar y facturar</button>
+<div class="acciones"><button class="btn">Guardar</button><button class="btn verde" name="facturar" value="1">Guardar, cerrar orden y facturar</button>
 <a class="btn sec" href="{{ orden.get_absolute_url }}">Ver orden</a></div>
 </form>
 {% endblock %}
