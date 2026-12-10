@@ -1,0 +1,7 @@
+<h1>Configuración</h1>
+<p class="suave">Datos del taller, catálogo de servicios programados y usuarios del sistema.</p>
+<nav class="pestanas">
+  <a href="{% url 'configuracion' %}" class="{% if seccion == 'general' %}activa{% endif %}">Taller y facturación</a>
+  <a href="{% url 'tipos_servicio' %}" class="{% if seccion == 'servicios' %}activa{% endif %}">Servicios programados</a>
+  <a href="{% url 'usuarios' %}" class="{% if seccion == 'usuarios' %}activa{% endif %}">Usuarios</a>
+</nav>

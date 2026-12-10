@@ -67,3 +67,42 @@ class PromocionForm(forms.ModelForm):
             "vigente_desde": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "vigente_hasta": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
+
+
+from django.contrib.auth.forms import SetPasswordForm, UserCreationForm  # noqa: E402
+from django.contrib.auth.models import User  # noqa: E402
+
+from .models import Configuracion  # noqa: E402
+
+
+class ConfiguracionForm(forms.ModelForm):
+    class Meta:
+        model = Configuracion
+        fields = "__all__"
+        widgets = {"terminos_factura": forms.Textarea(attrs={"rows": 3})}
+
+
+class TipoServicioForm(forms.ModelForm):
+    class Meta:
+        model = TipoServicio
+        fields = ["nombre", "descripcion", "intervalo_distancia", "intervalo_meses", "activo"]
+
+
+class UsuarioForm(UserCreationForm):
+    es_administrador = forms.BooleanField(required=False, label="Administrador",
+                                          help_text="Puede cambiar la configuración y crear usuarios.")
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ["username", "first_name", "last_name", "email"]
+
+    def save(self, commit=True):
+        u = super().save(commit=False)
+        u.is_staff = u.is_superuser = self.cleaned_data["es_administrador"]
+        if commit:
+            u.save()
+        return u
+
+
+class ClaveForm(SetPasswordForm):
+    pass

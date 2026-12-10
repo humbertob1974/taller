@@ -102,6 +102,10 @@ ul.check label{font-weight:500;display:inline;margin:0}
 .buscador{position:relative;flex:1;max-width:460px}.buscador svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--tenue);width:18px;height:18px}
 .buscador input{padding-left:38px;max-width:none}
 
+.pestanas{display:flex;gap:4px;border-bottom:1px solid var(--borde);margin:14px 0 22px;flex-wrap:wrap}
+.pestanas a{padding:10px 14px;color:var(--suave);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none}
+.pestanas a:hover{color:var(--texto)}.pestanas a.activa{color:var(--azul);border-bottom-color:var(--azul)}
+.seccion-form{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:4px 0 14px;grid-column:1/-1}
 /* ---------- Acceso ---------- */
 .acceso{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
 .acceso .arte{background:radial-gradient(1200px 600px at -10% 110%,rgba(43,125,233,.35),transparent 60%),linear-gradient(160deg,#0b1220,#16223b);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between}
@@ -151,7 +155,7 @@ ul.check label{font-weight:500;display:inline;margin:0}
       <a href="{% url 'promociones' %}" class="{% if 'promocion' in u %}activo{% endif %}"><svg class="ic"><use href="#i-promo"/></svg>Promociones</a>
       <a href="{% url 'bitacora' %}" class="{% if u == 'bitacora' %}activo{% endif %}"><svg class="ic"><use href="#i-mensaje"/></svg>Mensajes</a>
       {% if user.is_staff %}<div class="grupo">Sistema</div>
-      <a href="/admin/"><svg class="ic"><use href="#i-config"/></svg>Configuración</a>{% endif %}
+      <a href="{% url 'configuracion' %}" class="{% if 'config' in u or 'servicio' in u or 'usuario' in u %}activo{% endif %}"><svg class="ic"><use href="#i-config"/></svg>Configuración</a>{% endif %}
       {% endwith %}
     </nav>
     <div class="pie"><div class="avatar">{{ user.get_username|slice:":1" }}</div><div class="nombre">{{ user.get_username }}</div>

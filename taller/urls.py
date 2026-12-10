@@ -27,4 +27,9 @@ urlpatterns = [
     path("promociones/", views.promociones, name="promociones"),
     path("promociones/<int:pk>/enviar/", views.promocion_enviar, name="promocion_enviar"),
     path("mensajes/", views.bitacora, name="bitacora"),
+    path("configuracion/", views.configuracion, name="configuracion"),
+    path("configuracion/servicios/", views.tipos_servicio, name="tipos_servicio"),
+    path("configuracion/servicios/<int:pk>/", views.tipos_servicio, name="tipo_servicio_editar"),
+    path("configuracion/usuarios/", views.usuarios, name="usuarios"),
+    path("configuracion/usuarios/<int:pk>/", views.usuario_editar, name="usuario_editar"),
 ]

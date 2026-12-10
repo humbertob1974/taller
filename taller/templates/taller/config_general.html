@@ -1,0 +1,27 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+{% include "taller/_config_tabs.html" %}
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<div class="tarjeta"><div class="formulario">
+  <div class="seccion-form">Datos del taller (aparecen en la factura)</div>
+  {% for campo in form %}{% if campo.name in "nombre_taller direccion telefono correo sitio_web permiso_sales_tax" %}{% include "taller/_campo.html" %}{% endif %}{% endfor %}
+  {% with campo=form.terminos_factura %}{% include "taller/_campo.html" %}{% endwith %}
+</div></div>
+<div class="dos">
+<div class="tarjeta"><div class="seccion-form">Impuestos</div>
+  {% with campo=form.tasa_sales_tax %}{% include "taller/_campo.html" %}{% endwith %}
+  {% with campo=form.gravar_mano_obra %}{% include "taller/_campo.html" %}{% endwith %}
+</div>
+<div class="tarjeta"><div class="seccion-form">Clientes recurrentes</div>
+  {% with campo=form.recurrente_min_ordenes %}{% include "taller/_campo.html" %}{% endwith %}
+  {% with campo=form.recurrente_meses %}{% include "taller/_campo.html" %}{% endwith %}
+  {% with campo=form.descuento_recurrente_pct %}{% include "taller/_campo.html" %}{% endwith %}
+</div>
+<div class="tarjeta"><div class="seccion-form">Recordatorios</div>
+  {% with campo=form.unidad_distancia %}{% include "taller/_campo.html" %}{% endwith %}
+  {% with campo=form.dias_anticipacion_recordatorio %}{% include "taller/_campo.html" %}{% endwith %}
+</div>
+</div>
+<div class="acciones"><button class="btn">Guardar configuración</button></div>
+</form>
+{% endblock %}

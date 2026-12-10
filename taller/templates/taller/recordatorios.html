@@ -8,7 +8,7 @@
 {% for r in pendientes %}<tr><td><input type="checkbox" name="ids" value="{{ r.pk }}"></td>
 <td><a href="{{ r.vehiculo.cliente.get_absolute_url }}">{{ r.vehiculo.cliente }}</a></td><td><a href="{{ r.vehiculo.get_absolute_url }}">{{ r.vehiculo }}</a></td>
 <td>{{ r.tipo_servicio }} {% if r.ya_vence %}<span class="etq vence">Ya toca</span>{% endif %}</td>
-<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"—" }}</td><td class="num">{{ r.distancia_objetivo|intcomma|default:"—" }}</td><td class="num">{{ r.vehiculo.kilometraje_estimado|intcomma }}</td>
+<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"—" }}</td><td class="num">{% if r.distancia_objetivo %}{{ r.distancia_objetivo|intcomma }}{% else %}—{% endif %}</td><td class="num">{{ r.vehiculo.kilometraje_estimado|intcomma }}</td>
 <td>{{ r.vehiculo.cliente.canales_permitidos|join:", "|default:"sin consentimiento" }}</td>
 <td><button class="btn peq sec" formaction="{% url 'recordatorio_descartar' r.pk %}">Descartar</button></td></tr>
 {% empty %}<tr><td colspan="9" class="suave">No hay recordatorios pendientes.</td></tr>{% endfor %}</table>

@@ -1,0 +1,18 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+{% include "taller/_config_tabs.html" %}
+<p class="suave">Al cerrar una orden con estos servicios marcados, el sistema programa el siguiente aviso según el intervalo (lo que ocurra primero: distancia o meses).</p>
+<div class="dos" style="grid-template-columns:1.6fr 1fr;align-items:start">
+<table><tr><th>Servicio</th><th class="num">Cada ({{ conf.unidad_distancia }})</th><th class="num">Cada (meses)</th><th>Estado</th><th></th></tr>
+{% for t in tipos %}<tr><td><strong>{{ t.nombre }}</strong>{% if t.descripcion %}<br><span class="suave">{{ t.descripcion }}</span>{% endif %}</td>
+<td class="num">{% if t.intervalo_distancia %}{{ t.intervalo_distancia|intcomma }}{% else %}—{% endif %}</td><td class="num">{{ t.intervalo_meses|default_if_none:"—" }}</td>
+<td>{% if t.activo %}<span class="etq enviado">Activo</span>{% else %}<span class="etq facturada">Inactivo</span>{% endif %}</td>
+<td><a class="btn peq sec" href="{% url 'tipo_servicio_editar' t.pk %}">Editar</a></td></tr>
+{% empty %}<tr><td colspan="5" class="suave">Sin servicios.</td></tr>{% endfor %}</table>
+<form method="post" class="tarjeta">{% csrf_token %}
+  <div class="seccion-form">{% if tipo %}Editar servicio{% else %}Nuevo servicio{% endif %}</div>
+  {% for campo in form %}{% include "taller/_campo.html" %}{% endfor %}
+  <div class="acciones" style="margin-bottom:0"><button class="btn">Guardar</button>{% if tipo %}<a class="btn sec" href="{% url 'tipos_servicio' %}">Cancelar</a>{% endif %}</div>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+{% include "taller/_config_tabs.html" %}
+<div class="dos" style="align-items:start">
+<form method="post" class="tarjeta">{% csrf_token %}
+  <div class="seccion-form">Cambiar contraseña de {{ u.username }}</div>{{ form.non_field_errors }}
+  {% for campo in form %}{% include "taller/_campo.html" %}{% endfor %}
+  <div class="acciones" style="margin-bottom:0"><button class="btn">Guardar contraseña</button><a class="btn sec" href="{% url 'usuarios' %}">Volver</a></div>
+</form>
+<form method="post" class="tarjeta">{% csrf_token %}
+  <div class="seccion-form">Acceso</div>
+  <p class="suave">{% if u.is_active %}Este usuario puede entrar al sistema. Desactívalo si ya no trabaja en el taller; su historial se conserva.{% else %}Este usuario está desactivado y no puede entrar.{% endif %}</p>
+  <button class="btn sec" name="estado" value="1">{% if u.is_active %}Desactivar usuario{% else %}Activar usuario{% endif %}</button>
+</form>
+</div>
+{% endblock %}

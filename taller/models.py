@@ -26,18 +26,18 @@ def sumar_meses(fecha, meses):
 # Configuración del taller (un solo registro)
 # ---------------------------------------------------------------------------
 class Configuracion(models.Model):
-    nombre_taller = models.CharField(max_length=120, default="22 ELEVEN BAVARIAN MOTORWORKS")
-    direccion = models.CharField(max_length=250, blank=True, default="Laredo, TX")
-    telefono = models.CharField(max_length=30, blank=True)
+    nombre_taller = models.CharField("Nombre del taller", max_length=120, default="22 ELEVEN BAVARIAN MOTORWORKS")
+    direccion = models.CharField("Dirección", max_length=250, blank=True, default="Laredo, TX")
+    telefono = models.CharField("Teléfono", max_length=30, blank=True)
     correo = models.EmailField(blank=True)
-    sitio_web = models.CharField(max_length=120, blank=True)
+    sitio_web = models.CharField("Sitio web", max_length=120, blank=True)
     permiso_sales_tax = models.CharField("Texas sales tax permit", max_length=40, blank=True)
     tasa_sales_tax = models.DecimalField("Tasa de sales tax (%)", max_digits=5, decimal_places=3,
                                          default=Decimal("8.250"))
     gravar_mano_obra = models.BooleanField(
         "Cobrar tax sobre mano de obra", default=False,
         help_text="En Texas la mano de obra de reparación de vehículos no paga sales tax si se separa en la factura.")
-    unidad_distancia = models.CharField(max_length=2, choices=[("mi", "Millas"), ("km", "Kilómetros")], default="mi")
+    unidad_distancia = models.CharField("Unidad de distancia", max_length=2, choices=[("mi", "Millas"), ("km", "Kilómetros")], default="mi")
     recurrente_min_ordenes = models.PositiveSmallIntegerField(
         "Órdenes facturadas para ser recurrente", default=2)
     recurrente_meses = models.PositiveSmallIntegerField("Ventana en meses", default=12)
@@ -46,7 +46,7 @@ class Configuracion(models.Model):
     dias_anticipacion_recordatorio = models.PositiveSmallIntegerField(
         "Avisar con cuántos días de anticipación", default=7)
     terminos_factura = models.TextField(
-        blank=True,
+        "Términos y garantía (pie de factura)", blank=True,
         default="Garantía de 12 meses o 12,000 millas en mano de obra. Gracias por su preferencia.")
 
     class Meta:
@@ -209,9 +209,9 @@ class Vehiculo(models.Model):
 # ---------------------------------------------------------------------------
 class TipoServicio(models.Model):
     nombre = models.CharField(max_length=80, unique=True)
-    descripcion = models.CharField(max_length=200, blank=True)
+    descripcion = models.CharField("Descripción", max_length=200, blank=True)
     intervalo_distancia = models.PositiveIntegerField("Intervalo en millas/km", null=True, blank=True)
-    intervalo_meses = models.PositiveSmallIntegerField(null=True, blank=True)
+    intervalo_meses = models.PositiveSmallIntegerField("Intervalo en meses", null=True, blank=True)
     activo = models.BooleanField(default=True)
 
     class Meta:

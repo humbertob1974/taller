@@ -147,3 +147,33 @@ class VistasTests(Base):
 
     def test_requiere_login(self):
         self.assertEqual(self.client.get("/").status_code, 302)
+
+
+class ConfiguracionVistasTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe", password="clave-segura-123")
+
+    def test_pantallas_de_configuracion(self):
+        for url in ["/configuracion/", "/configuracion/servicios/", f"/configuracion/servicios/{self.aceite.pk}/",
+                    "/configuracion/usuarios/", "/admin/", "/no-existe/"]:
+            r = self.client.get(url)
+            self.assertIn(r.status_code, (200, 404), url)
+
+    def test_guardar_configuracion_y_crear_usuario(self):
+        datos = {f: getattr(self.conf, f) for f in ["nombre_taller", "direccion", "telefono", "correo", "sitio_web",
+                                                     "permiso_sales_tax", "unidad_distancia", "recurrente_min_ordenes",
+                                                     "recurrente_meses", "dias_anticipacion_recordatorio",
+                                                     "terminos_factura"]}
+        datos.update(tasa_sales_tax="8.25", descuento_recurrente_pct="15")
+        self.client.post("/configuracion/", datos)
+        self.assertEqual(Configuracion.actual().descuento_recurrente_pct, Decimal("15"))
+        self.client.post("/configuracion/usuarios/", {"username": "beto", "password1": "Taller-2026-xyz",
+                                                      "password2": "Taller-2026-xyz"})
+        self.assertFalse(User.objects.get(username="beto").is_staff)
+
+    def test_personal_no_entra_a_configuracion(self):
+        User.objects.create_user("beto", password="clave-segura-123")
+        self.client.login(username="beto", password="clave-segura-123")
+        self.assertEqual(self.client.get("/configuracion/").status_code, 302)

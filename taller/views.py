@@ -288,3 +288,64 @@ def promocion_enviar(request, pk):
 @login_required
 def bitacora(request):
     return render(request, "taller/bitacora.html", {"mensajes": Mensaje.objects.select_related("cliente")[:300]})
+
+
+# ------------------------------------------------------------ Configuración
+from django.contrib.admin.views.decorators import staff_member_required  # noqa: E402
+from django.contrib.auth.models import User  # noqa: E402
+
+from .forms import ClaveForm, ConfiguracionForm, TipoServicioForm, UsuarioForm  # noqa: E402
+from .models import Configuracion, TipoServicio  # noqa: E402
+
+
+@staff_member_required(login_url="login")
+def configuracion(request):
+    form = ConfiguracionForm(request.POST or None, instance=Configuracion.actual())
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Configuración guardada.")
+        return redirect("configuracion")
+    return render(request, "taller/config_general.html", {"form": form, "seccion": "general"})
+
+
+@staff_member_required(login_url="login")
+def tipos_servicio(request, pk=None):
+    tipo = get_object_or_404(TipoServicio, pk=pk) if pk else None
+    form = TipoServicioForm(request.POST or None, instance=tipo)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Servicio guardado.")
+        return redirect("tipos_servicio")
+    return render(request, "taller/config_servicios.html", {
+        "form": form, "tipo": tipo, "tipos": TipoServicio.objects.all(), "seccion": "servicios"})
+
+
+@staff_member_required(login_url="login")
+def usuarios(request):
+    form = UsuarioForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        u = form.save()
+        messages.success(request, f"Usuario {u.username} creado.")
+        return redirect("usuarios")
+    return render(request, "taller/config_usuarios.html", {
+        "form": form, "usuarios": User.objects.order_by("username"), "seccion": "usuarios"})
+
+
+@staff_member_required(login_url="login")
+def usuario_editar(request, pk):
+    u = get_object_or_404(User, pk=pk)
+    form = ClaveForm(u, request.POST or None)
+    if request.method == "POST":
+        if "estado" in request.POST:
+            if u == request.user:
+                messages.error(request, "No puedes desactivar tu propio usuario.")
+            else:
+                u.is_active = not u.is_active
+                u.save(update_fields=["is_active"])
+                messages.success(request, f"Usuario {'activado' if u.is_active else 'desactivado'}.")
+            return redirect("usuarios")
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Contraseña de {u.username} actualizada.")
+            return redirect("usuarios")
+    return render(request, "taller/config_usuario.html", {"form": form, "u": u, "seccion": "usuarios"})

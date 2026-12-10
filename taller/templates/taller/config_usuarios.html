@@ -1,0 +1,16 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+{% include "taller/_config_tabs.html" %}
+<div class="dos" style="grid-template-columns:1.6fr 1fr;align-items:start">
+<table><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th></th></tr>
+{% for u in usuarios %}<tr><td><strong>{{ u.username }}</strong><br><span class="suave">{{ u.email }}</span></td><td>{{ u.get_full_name|default:"—" }}</td>
+<td>{% if u.is_staff %}Administrador{% else %}Personal{% endif %}</td>
+<td>{% if u.is_active %}<span class="etq enviado">Activo</span>{% else %}<span class="etq facturada">Inactivo</span>{% endif %}</td>
+<td>{{ u.last_login|date:"d/m/Y H:i"|default:"—" }}</td><td><a class="btn peq sec" href="{% url 'usuario_editar' u.pk %}">Administrar</a></td></tr>{% endfor %}</table>
+<form method="post" class="tarjeta">{% csrf_token %}
+  <div class="seccion-form">Nuevo usuario</div>{{ form.non_field_errors }}
+  {% for campo in form %}{% include "taller/_campo.html" %}{% endfor %}
+  <button class="btn">Crear usuario</button>
+</form>
+</div>
+{% endblock %}
