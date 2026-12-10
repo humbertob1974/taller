@@ -11,10 +11,10 @@ from .models import Configuracion
 LOGO = Path(__file__).resolve().parent / "static" / "taller" / "logo.png"
 
 
-def construir(asunto, texto, destinatarios):
+def construir(asunto, texto, destinatarios, idioma="es"):
     conf = Configuracion.actual()
     pie = " · ".join(x for x in [conf.direccion, conf.telefono, conf.sitio_web] if x)
-    html = f"""<!DOCTYPE html><html><body style="margin:0;background:#f4f6fa;font-family:Arial,Helvetica,sans-serif;color:#101828">
+    html = f"""<!DOCTYPE html><html lang="{idioma}"><body style="margin:0;background:#f4f6fa;font-family:Arial,Helvetica,sans-serif;color:#101828">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fa;padding:24px 0"><tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e4e8ef">
 <tr><td style="background:#0a0a0c;padding:22px;text-align:center"><img src="cid:logo" alt="{escape(conf.nombre_taller)}" width="150" style="display:block;margin:0 auto"></td></tr>

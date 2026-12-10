@@ -16,7 +16,8 @@ AZUL, CELESTE, ROJO = colors.HexColor("#0035a3"), colors.HexColor("#00a8ee"), co
 from .models import Configuracion
 
 
-TIPO_CORTO = {"parte": "Parte", "mano_obra": "Mano de obra", "consumible": "Consumibles"}
+TIPO_CORTO = {"parte": "Parts", "mano_obra": "Labor", "consumible": "Shop supplies"}
+PAGO_EN = {"efectivo": "Cash", "tarjeta": "Card", "cheque": "Check", "transferencia": "Transfer / Zelle", "otro": "Other"}
 
 
 def dinero(v):
@@ -31,7 +32,7 @@ def generar_pdf(factura):
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=0.6 * inch, rightMargin=0.6 * inch,
                             topMargin=0.6 * inch, bottomMargin=0.6 * inch,
-                            title=f"Factura {factura.folio}")
+                            title=f"Invoice {factura.folio}")
     st = getSampleStyleSheet()
     chico = st["Normal"].clone("chico", fontSize=9, leading=11)
     nombre = st["Normal"].clone("nombre", fontSize=13, leading=15, spaceAfter=3)
@@ -42,8 +43,8 @@ def generar_pdf(factura):
         [logo, [Paragraph(f"<b>{e(conf.nombre_taller)}</b>", nombre),
                 Paragraph(f"{e(conf.direccion)}<br/>{e(conf.telefono)} {e(conf.correo)}<br/>"
                           + (f"Sales tax permit: {e(conf.permiso_sales_tax)}" if conf.permiso_sales_tax else ""), chico)],
-         Paragraph(f"<b><font size=15>INVOICE / FACTURA</font></b><br/>No. <b>{factura.folio}</b><br/>"
-                   f"Fecha: {factura.fecha:%m/%d/%Y}<br/>Orden: {orden.folio}", chico)],
+         Paragraph(f"<b><font size=15>INVOICE</font></b><br/>No. <b>{factura.folio}</b><br/>"
+                   f"Date: {factura.fecha:%m/%d/%Y}<br/>Work order: {orden.folio}", chico)],
     ]
     t = Table(encabezado, colWidths=[1.25 * inch, 3.05 * inch, 3.0 * inch])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
@@ -54,10 +55,10 @@ def generar_pdf(factura):
     elems += [t, Spacer(1, 8), franja, Spacer(1, 12)]
 
     datos = [
-        [Paragraph("<br/>".join(x for x in ["<b>Cliente</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
+        [Paragraph("<br/>".join(x for x in ["<b>Bill to</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
                                              e(f"{c.telefono} {c.correo}".strip())] if x), chico),
-         Paragraph(f"<b>Vehículo</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: {v.vin}<br/>"
-                   f"Placas: {v.placas or '—'}<br/>Odómetro: {orden.kilometraje_entrada:,} {conf.unidad_distancia}",
+         Paragraph(f"<b>Vehicle</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: {v.vin}<br/>"
+                   f"Plate: {v.placas or '—'}<br/>Odometer: {orden.kilometraje_entrada:,} {conf.unidad_distancia}",
                    chico)],
     ]
     t = Table(datos, colWidths=[3.65 * inch, 3.65 * inch])
@@ -68,12 +69,12 @@ def generar_pdf(factura):
     if orden.queja_cliente or orden.trabajo_realizado:
         texto = ""
         if orden.queja_cliente:
-            texto += f"<b>Motivo de visita:</b> {e(orden.queja_cliente)}<br/>"
+            texto += f"<b>Customer concern:</b> {e(orden.queja_cliente)}<br/>"
         if orden.trabajo_realizado:
-            texto += f"<b>Trabajo realizado:</b> {e(orden.trabajo_realizado)}"
+            texto += f"<b>Work performed:</b> {e(orden.trabajo_realizado)}"
         elems += [Paragraph(texto, chico), Spacer(1, 8)]
 
-    filas = [["Tipo", "Descripción", "No. parte", "Cant.", "Precio", "Importe"]]
+    filas = [["Type", "Description", "Part #", "Qty/Hrs", "Price", "Amount"]]
     for r in orden.renglones.all():
         filas.append([TIPO_CORTO[r.tipo], Paragraph(e(r.descripcion), chico), r.numero_parte,
                       f"{r.cantidad:g}", dinero(r.precio_unitario), dinero(r.importe)])
@@ -88,25 +89,25 @@ def generar_pdf(factura):
     ]))
     elems += [t, Spacer(1, 10)]
 
-    tot = [["Partes", dinero(factura.subtotal_partes)],
-           ["Mano de obra", dinero(factura.subtotal_mano_obra)],
-           ["Consumibles", dinero(factura.subtotal_consumibles)]]
+    tot = [["Parts", dinero(factura.subtotal_partes)],
+           ["Labor", dinero(factura.subtotal_mano_obra)],
+           ["Shop supplies", dinero(factura.subtotal_consumibles)]]
     if factura.descuento:
-        tot.append(["Descuento cliente recurrente", f"-{dinero(factura.descuento)}"])
-    tot += [[f"Sales tax {factura.tasa_impuesto:g}% sobre {dinero(factura.base_gravable)}", dinero(factura.impuesto)],
+        tot.append(["Loyal customer discount", f"-{dinero(factura.descuento)}"])
+    tot += [[f"Sales tax {factura.tasa_impuesto:g}% on {dinero(factura.base_gravable)}", dinero(factura.impuesto)],
             ["TOTAL", dinero(factura.total)]]
     t = Table(tot, colWidths=[2.6 * inch, 1.2 * inch], hAlign="RIGHT")
     t.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9),
                            ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (0, -1), (-1, -1), 11),
                            ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black)]))
     elems += [t, Spacer(1, 6)]
-    estado = f"PAGADA ({factura.get_metodo_pago_display()}, {factura.fecha_pago:%m/%d/%Y})" \
-        if factura.pagada and factura.fecha_pago else ("PAGADA" if factura.pagada else "PENDIENTE DE PAGO")
-    elems.append(Paragraph(f"<b>Estado:</b> {estado}", chico))
+    estado = f"PAID ({PAGO_EN.get(factura.metodo_pago, '')}, {factura.fecha_pago:%m/%d/%Y})" \
+        if factura.pagada and factura.fecha_pago else ("PAID" if factura.pagada else "BALANCE DUE")
+    elems.append(Paragraph(f"<b>Status:</b> {estado}", chico))
     if not conf.gravar_mano_obra:
-        elems.append(Paragraph("La mano de obra de reparación se factura por separado y no causa sales tax.", chico))
+        elems.append(Paragraph("Repair labor is separately stated and is not subject to Texas sales tax.", chico))
     if orden.recomendaciones:
-        elems += [Spacer(1, 8), Paragraph(f"<b>Recomendaciones:</b> {e(orden.recomendaciones)}", chico)]
+        elems += [Spacer(1, 8), Paragraph(f"<b>Recommendations:</b> {e(orden.recomendaciones)}", chico)]
     if conf.terminos_factura:
         elems += [Spacer(1, 12), Paragraph(e(conf.terminos_factura), chico)]
     doc.build(elems)

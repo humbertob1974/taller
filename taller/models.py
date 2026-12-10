@@ -46,8 +46,8 @@ class Configuracion(models.Model):
     dias_anticipacion_recordatorio = models.PositiveSmallIntegerField(
         "Avisar con cuántos días de anticipación", default=7)
     terminos_factura = models.TextField(
-        "Términos y garantía (pie de factura)", blank=True,
-        default="Garantía de 12 meses o 12,000 millas en mano de obra. Gracias por su preferencia.")
+        "Términos y garantía (pie de factura, en inglés)", blank=True,
+        default="Labor warranty: 12 months or 12,000 miles. Thank you for your business!")
 
     class Meta:
         verbose_name = "configuración"

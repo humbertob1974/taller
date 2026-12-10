@@ -219,9 +219,13 @@ def factura_enviar(request, pk):
 
     from .correo import construir
 
-    msg = construir(f"Factura {f.folio}", f"Hola {c.nombre}, adjuntamos su factura {f.folio} por ${f.total:,.2f}.\n"
-                    "Gracias por confiar su vehículo en nosotros.", [c.correo])
-    msg.attach(f"{f.folio}.pdf", generar_pdf(f), "application/pdf")
+    def conf_nombre():
+        return Configuracion.actual().nombre_taller
+
+    msg = construir(f"Invoice {f.folio} - {conf_nombre()}", f"Hi {c.nombre},\n\nPlease find attached invoice {f.folio} "
+                    f"for ${f.total:,.2f} for your {f.orden.vehiculo.anio} {f.orden.vehiculo.marca} "
+                    f"{f.orden.vehiculo.modelo}.\n\nThank you for trusting us with your vehicle.", [c.correo], idioma="en")
+    msg.attach(f"Invoice-{f.folio}.pdf", generar_pdf(f), "application/pdf")
     msg.send()
     Mensaje.objects.create(cliente=c, canal="correo", tipo="factura", destino=c.correo, asunto=msg.subject,
                            cuerpo=msg.body, estatus="enviado" if "smtp" in settings.EMAIL_BACKEND else "simulado")
