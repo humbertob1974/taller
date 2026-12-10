@@ -125,7 +125,7 @@ class VistasTests(Base):
         User.objects.create_user("admin", password="clave-segura-123", is_staff=True)
         self.client.login(username="admin", password="clave-segura-123")
         for url in ["/", "/clientes/?q=WBA8", f"/clientes/{self.cliente.pk}/", f"/vehiculos/{self.v.pk}/",
-                    "/vehiculos/", "/vehiculos/?q=328", "/ordenes/", "/facturas/", "/recordatorios/", "/promociones/", "/mensajes/"]:
+                    "/vehiculos/", "/vehiculos/?q=328", "/ordenes/nueva/", "/ordenes/nueva/?q=Ana", "/ordenes/", "/facturas/", "/recordatorios/", "/promociones/", "/mensajes/"]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
         r = self.client.get(f"/vehiculos/{self.v.pk}/orden/nueva/")
         o = OrdenServicio.objects.latest("pk")

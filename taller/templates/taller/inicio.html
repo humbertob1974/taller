@@ -4,7 +4,8 @@
   <div><h1>Hola, {{ user.get_username|capfirst }}</h1><p class="suave" style="margin:0">Así va el taller hoy, {% now "j \d\e F" as hoy %}{{ hoy|lower }}.</p></div>
   <div class="acciones" style="margin:0">
     <form method="get" action="{% url 'clientes' %}" class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" placeholder="Buscar cliente, VIN o placas"></form>
-    <a class="btn" href="{% url 'cliente_nuevo' %}"><svg class="ic"><use href="#i-mas"/></svg>Nuevo cliente</a>
+    <a class="btn sec" href="{% url 'cliente_nuevo' %}"><svg class="ic"><use href="#i-mas"/></svg>Nuevo cliente</a>
+    <a class="btn" href="{% url 'orden_elegir' %}"><svg class="ic"><use href="#i-mas"/></svg>Nueva orden</a>
   </div>
 </div>
 

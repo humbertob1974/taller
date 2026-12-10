@@ -129,6 +129,17 @@ def ordenes(request):
 
 
 @login_required
+def orden_elegir_vehiculo(request):
+    q = request.GET.get("q", "").strip()
+    qs = Vehiculo.objects.filter(activo=True).select_related("cliente")
+    if q:
+        qs = qs.filter(Q(vin__icontains=q) | Q(placas__icontains=q) | Q(modelo__icontains=q) | Q(marca__icontains=q)
+                       | Q(cliente__nombre__icontains=q) | Q(cliente__apellidos__icontains=q)
+                       | Q(cliente__telefono__icontains=q))
+    return render(request, "taller/orden_elegir.html", {"vehiculos": qs.order_by("cliente__nombre")[:100], "q": q})
+
+
+@login_required
 def orden_nueva(request, vehiculo_pk):
     v = get_object_or_404(Vehiculo, pk=vehiculo_pk)
     orden = OrdenServicio.objects.create(vehiculo=v, kilometraje_entrada=v.kilometraje_estimado())

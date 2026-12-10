@@ -1,0 +1,11 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>Nueva orden de servicio</h1>
+<p class="suave">Busca el auto por dueño, teléfono, placas, VIN o modelo y presiona "Abrir orden". Si el cliente es nuevo, primero <a href="{% url 'cliente_nuevo' %}">regístralo aquí</a>.</p>
+<form method="get" class="acciones"><div class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" value="{{ q }}" placeholder="Dueño, teléfono, placas, VIN o modelo" autofocus></div><button class="btn sec">Buscar</button></form>
+<table><tr><th>Dueño</th><th>Vehículo</th><th>Placas</th><th>VIN</th><th class="num">Odómetro</th><th></th></tr>
+{% for v in vehiculos %}<tr><td><strong>{{ v.cliente }}</strong><br><span class="suave">{{ v.cliente.telefono }}</span></td><td>{{ v.anio }} {{ v.marca }} {{ v.modelo }}</td>
+<td>{{ v.placas|default:"—" }}</td><td>{{ v.vin }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
+<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Abrir orden</a></td></tr>
+{% empty %}<tr><td colspan="6" class="suave">{% if q %}No encontré autos con "{{ q }}". Revisa la búsqueda o registra al cliente y su auto.{% else %}Aún no hay autos registrados.{% endif %}</td></tr>{% endfor %}</table>
+{% endblock %}
