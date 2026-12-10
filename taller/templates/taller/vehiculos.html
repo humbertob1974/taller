@@ -2,12 +2,12 @@
 {% block contenido %}
 <h1>Catálogo de vehículos</h1>
 <p class="suave">Todos los autos registrados, cada uno ligado a su dueño. Para agregar un auto, entra al cliente y usa "+ Agregar auto".</p>
-<form method="get" class="acciones"><input type="text" name="q" value="{{ q }}" placeholder="VIN, placas, marca, modelo, chasis o dueño" style="max-width:420px">
+<form method="get" class="acciones"><div class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" value="{{ q }}" placeholder="VIN, placas, marca, modelo, chasis o dueño"></div>
 <button class="btn sec">Buscar</button><a class="btn" href="{% url 'clientes' %}">Ir a clientes</a></form>
 <table><tr><th>Vehículo</th><th>Chasis / motor</th><th>VIN</th><th>Placas</th><th class="num">Odómetro</th><th>Dueño</th><th></th></tr>
 {% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a>{% if not v.activo %} <span class="etq cancelada">Inactivo</span>{% endif %}</td>
 <td>{{ v.chasis }} {{ v.motor }}</td><td>{{ v.vin }}</td><td>{{ v.placas }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
 <td><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a><br><span class="suave">{{ v.cliente.telefono }}</span></td>
-<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}">+ Orden</a></td></tr>
+<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Orden</a></td></tr>
 {% empty %}<tr><td colspan="7" class="suave">{% if q %}Sin resultados.{% else %}Aún no hay autos. Primero crea un cliente y luego agrégale su auto.{% endif %}</td></tr>{% endfor %}</table>
 {% endblock %}

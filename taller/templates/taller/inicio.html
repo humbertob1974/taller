@@ -1,31 +1,41 @@
 {% extends "taller/base.html" %}{% load humanize %}
 {% block contenido %}
-<h1>Resumen del taller</h1>
-<div class="rejilla">
-  <div class="tarjeta kpi"><div class="valor">${{ ventas_mes|floatformat:2|intcomma }}</div><div class="etiqueta">Facturado este mes</div></div>
-  <div class="tarjeta kpi"><div class="valor">${{ por_cobrar|floatformat:2|intcomma }}</div><div class="etiqueta">Por cobrar ({{ num_por_cobrar }} facturas)</div></div>
-  <div class="tarjeta kpi"><div class="valor">{{ ordenes_abiertas|length }}</div><div class="etiqueta">Órdenes en el taller</div></div>
-  <div class="tarjeta kpi"><div class="valor">{{ num_por_vencer }}</div><div class="etiqueta">Servicios por avisar</div></div>
-  <div class="tarjeta kpi"><div class="valor">{{ num_clientes }} / {{ num_vehiculos }}</div><div class="etiqueta">Clientes / vehículos</div></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+  <div><h1>Hola, {{ user.get_username|capfirst }}</h1><p class="suave" style="margin:0">Así va el taller hoy, {% now "j \d\e F" as hoy %}{{ hoy|lower }}.</p></div>
+  <div class="acciones" style="margin:0">
+    <form method="get" action="{% url 'clientes' %}" class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" placeholder="Buscar cliente, VIN o placas"></form>
+    <a class="btn" href="{% url 'cliente_nuevo' %}"><svg class="ic"><use href="#i-mas"/></svg>Nuevo cliente</a>
+  </div>
 </div>
-<div class="acciones"><a class="btn" href="{% url 'cliente_nuevo' %}">+ Nuevo cliente</a><a class="btn sec" href="{% url 'clientes' %}">Buscar cliente o VIN</a></div>
 
-<h2>Autos en el taller</h2>
+<div class="rejilla">
+  <div class="tarjeta kpi"><div class="icono verde"><svg class="ic"><use href="#i-dinero"/></svg></div><div><div class="etiqueta">Facturado este mes</div><div class="valor">${{ ventas_mes|floatformat:2|intcomma }}</div></div></div>
+  <div class="tarjeta kpi"><div class="icono ambar"><svg class="ic"><use href="#i-factura"/></svg></div><div><div class="etiqueta">Por cobrar</div><div class="valor">${{ por_cobrar|floatformat:2|intcomma }}</div><div class="etiqueta">{{ num_por_cobrar }} factura{{ num_por_cobrar|pluralize }}</div></div></div>
+  <div class="tarjeta kpi"><div class="icono"><svg class="ic"><use href="#i-orden"/></svg></div><div><div class="etiqueta">Autos en el taller</div><div class="valor">{{ ordenes_abiertas|length }}</div></div></div>
+  <div class="tarjeta kpi"><div class="icono rojo"><svg class="ic"><use href="#i-campana"/></svg></div><div><div class="etiqueta">Servicios por avisar</div><div class="valor">{{ num_por_vencer }}</div></div></div>
+  <div class="tarjeta kpi"><div class="icono gris"><svg class="ic"><use href="#i-auto"/></svg></div><div><div class="etiqueta">Clientes / vehículos</div><div class="valor">{{ num_clientes }} / {{ num_vehiculos }}</div></div></div>
+</div>
+
+<h2>Autos en el taller <a class="btn peq sec" href="{% url 'ordenes' %}">Ver todas las órdenes</a></h2>
 <table><tr><th>Orden</th><th>Entrada</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Estatus</th></tr>
 {% for o in ordenes_abiertas %}<tr><td><a href="{{ o.get_absolute_url }}">{{ o.folio }}</a></td><td>{{ o.fecha_entrada|date:"d/m/Y" }}</td>
-<td>{{ o.vehiculo.cliente }}</td><td>{{ o.vehiculo }}</td><td>{{ o.tecnico }}</td><td><span class="etq {{ o.estatus }}">{{ o.get_estatus_display }}</span></td></tr>
-{% empty %}<tr><td colspan="6" class="suave">No hay órdenes abiertas.</td></tr>{% endfor %}</table>
+<td>{{ o.vehiculo.cliente }}</td><td>{{ o.vehiculo }}</td><td>{{ o.tecnico|default:"—" }}</td><td><span class="etq {{ o.estatus }}">{{ o.get_estatus_display }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="suave">No hay autos en el taller. Para abrir una orden entra a Vehículos y usa "+ Orden".</td></tr>{% endfor %}</table>
 
-<h2>Servicios que ya toca avisar</h2>
-<table><tr><th>Cliente</th><th>Vehículo</th><th>Servicio</th><th>Fecha objetivo</th><th class="num">Odómetro objetivo</th></tr>
-{% for r in por_vencer %}<tr><td><a href="{{ r.vehiculo.cliente.get_absolute_url }}">{{ r.vehiculo.cliente }}</a></td><td>{{ r.vehiculo }}</td><td>{{ r.tipo_servicio }}</td>
-<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"—" }}</td><td class="num">{{ r.distancia_objetivo|intcomma|default:"—" }}</td></tr>
-{% empty %}<tr><td colspan="5" class="suave">Nada pendiente.</td></tr>{% endfor %}</table>
-{% if num_por_vencer %}<p><a href="{% url 'recordatorios' %}">Ir a recordatorios para enviarlos →</a></p>{% endif %}
-
-<h2>Últimas facturas</h2>
-<table><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th>Pago</th></tr>
-{% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo.cliente }}</td>
+<div class="dos">
+<div>
+<h2>Servicios que ya toca avisar {% if num_por_vencer %}<a class="btn peq" href="{% url 'recordatorios' %}">Enviar avisos</a>{% endif %}</h2>
+<table><tr><th>Cliente</th><th>Servicio</th><th>Cuándo</th></tr>
+{% for r in por_vencer %}<tr><td><a href="{{ r.vehiculo.cliente.get_absolute_url }}">{{ r.vehiculo.cliente }}</a><br><span class="suave">{{ r.vehiculo }}</span></td><td>{{ r.tipo_servicio }}</td>
+<td>{{ r.fecha_objetivo|date:"d/m/Y"|default:"" }}{% if r.distancia_objetivo %}<br><span class="suave">{{ r.distancia_objetivo|intcomma }} {{ conf.unidad_distancia }}</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3" class="suave">Nada pendiente por ahora.</td></tr>{% endfor %}</table>
+</div>
+<div>
+<h2>Últimas facturas <a class="btn peq sec" href="{% url 'facturas' %}">Ver todas</a></h2>
+<table><tr><th>Folio</th><th>Cliente</th><th class="num">Total</th><th>Pago</th></tr>
+{% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a><br><span class="suave">{{ f.fecha|date:"d/m/Y" }}</span></td><td>{{ f.orden.vehiculo.cliente }}</td>
 <td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td></tr>
-{% empty %}<tr><td colspan="5" class="suave">Aún no hay facturas.</td></tr>{% endfor %}</table>
+{% empty %}<tr><td colspan="4" class="suave">Aún no hay facturas.</td></tr>{% endfor %}</table>
+</div>
+</div>
 {% endblock %}

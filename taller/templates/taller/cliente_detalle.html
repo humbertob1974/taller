@@ -1,7 +1,7 @@
 {% extends "taller/base.html" %}{% load humanize %}
 {% block contenido %}
 <h1>{{ cliente.nombre_completo }} {% if recurrente %}<span class="etq enviado">Cliente recurrente</span>{% endif %}</h1>
-<div class="acciones"><a class="btn sec" href="{% url 'cliente_editar' cliente.pk %}">Editar</a><a class="btn" href="{% url 'vehiculo_nuevo' cliente.pk %}">+ Agregar vehículo</a></div>
+<div class="acciones"><a class="btn sec" href="{% url 'cliente_editar' cliente.pk %}">Editar</a><a class="btn" href="{% url 'vehiculo_nuevo' cliente.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Agregar vehículo</a></div>
 <div class="dos">
 <div class="tarjeta"><dl>
 <dt>Empresa</dt><dd>{{ cliente.empresa|default:"—" }}</dd>
@@ -22,11 +22,11 @@
 </dl></div>
 </div>
 
-<h2>Autos de este cliente ({{ vehiculos|length }}) <a class="btn peq" href="{% url 'vehiculo_nuevo' cliente.pk %}">+ Agregar auto</a></h2>
+<h2>Autos de este cliente ({{ vehiculos|length }}) <a class="btn peq" href="{% url 'vehiculo_nuevo' cliente.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Agregar auto</a></h2>
 <table><tr><th>Vehículo</th><th>VIN</th><th>Placas</th><th class="num">Odómetro</th><th></th></tr>
 {% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a> {% if not v.activo %}<span class="etq cancelada">Inactivo</span>{% endif %}</td>
 <td>{{ v.vin }}</td><td>{{ v.placas }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
-<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}">+ Orden</a></td></tr>
+<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Orden</a></td></tr>
 {% empty %}<tr><td colspan="5" class="suave">Este cliente aún no tiene autos registrados. Usa el botón "+ Agregar auto".</td></tr>{% endfor %}</table>
 
 <h2>Facturas</h2>

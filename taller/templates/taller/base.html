@@ -3,61 +3,170 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{{ conf.nombre_taller }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--azul:#1c69d4;--oscuro:#0f1b2d;--gris:#f3f5f8;--borde:#d9dee6;--texto:#1d2633;--suave:#5b6675;--ok:#1d8a4e;--alerta:#c97a00;--error:#c0392b}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:var(--gris);font-size:15px}
-header{background:var(--oscuro);color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;flex-wrap:wrap}
-header .marca{font-weight:700;padding:14px 0;border-left:4px solid var(--azul);padding-left:10px}
-header nav a{color:#cfd8e3;text-decoration:none;padding:16px 8px;display:inline-block}header nav a:hover,header nav a.activo{color:#fff;box-shadow:inset 0 -3px 0 var(--azul)}
-header .usuario{margin-left:auto;font-size:13px;color:#9fb0c4}header .usuario button{background:none;border:0;color:#9fb0c4;cursor:pointer;text-decoration:underline}
-main{max-width:1200px;margin:0 auto;padding:20px}
-h1{font-size:22px;margin:4px 0 16px}h2{font-size:17px;margin:24px 0 10px}
-.tarjeta{background:#fff;border:1px solid var(--borde);border-radius:8px;padding:16px;margin-bottom:16px}
-.rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.kpi .valor{font-size:24px;font-weight:700}.kpi .etiqueta{color:var(--suave);font-size:13px}
-table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borde);vertical-align:top}
-th{font-size:12px;text-transform:uppercase;color:var(--suave);background:#fafbfc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-a{color:var(--azul)}.btn{display:inline-block;background:var(--azul);color:#fff;border:0;border-radius:6px;padding:8px 14px;text-decoration:none;cursor:pointer;font-size:14px}
-.btn.sec{background:#fff;color:var(--azul);border:1px solid var(--azul)}.btn.peq{padding:4px 10px;font-size:13px}.btn.verde{background:var(--ok)}
-.acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-.etq{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#e8eef7;color:var(--azul)}
-.etq.abierta{background:#e8eef7}.etq.en_proceso{background:#fff4dc;color:var(--alerta)}.etq.terminada{background:#e3f5ea;color:var(--ok)}.etq.facturada{background:#eceff3;color:var(--suave)}.etq.cancelada{background:#fbe5e2;color:var(--error)}
-.etq.simulado{background:#fff4dc;color:var(--alerta)}.etq.enviado{background:#e3f5ea;color:var(--ok)}.etq.error{background:#fbe5e2;color:var(--error)}.etq.vence{background:#fbe5e2;color:var(--error)}
-.mensajes li{list-style:none;padding:10px 14px;border-radius:6px;margin-bottom:8px;background:#e3f5ea}.mensajes li.error{background:#fbe5e2}.mensajes li.warning{background:#fff4dc}.mensajes{padding:0}
-form p{margin:0 0 12px}form label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
-input[type=text],input[type=email],input[type=number],input[type=date],input[type=password],select,textarea{width:100%;max-width:520px;padding:7px 9px;border:1px solid var(--borde);border-radius:6px;font:inherit}
-td input,td select{max-width:none}.helptext{display:block;color:var(--suave);font-size:12px}
-.errorlist{color:var(--error);padding-left:16px;margin:4px 0}.suave{color:var(--suave)}
-.dos{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.dos{grid-template-columns:1fr}}
-dl{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0}dt{color:var(--suave)}dd{margin:0}
-ul.check{list-style:none;padding:0;columns:2}ul.check label{font-weight:400;display:inline}
-@media print{header,.acciones,.no-imprimir{display:none}main{padding:0}.tarjeta{border:0}}
+:root{
+  --fondo:#f4f6fa;--panel:#fff;--borde:#e4e8ef;--texto:#101828;--suave:#667085;--tenue:#98a2b3;
+  --azul:#1c69d4;--azul-osc:#0f4fa8;--azul-claro:#eaf2fd;
+  --lateral:#0b1220;--lateral-2:#121b2e;--lateral-txt:#aab4c5;
+  --ok:#067647;--ok-f:#ecfdf3;--alerta:#b54708;--alerta-f:#fffaeb;--error:#b42318;--error-f:#fef3f2;--gris-f:#f2f4f7;
+  --radio:14px;--sombra:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:var(--fondo);font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+a{color:var(--azul);text-decoration:none}a:hover{text-decoration:underline}
+
+/* ---------- Estructura ---------- */
+.app{display:flex;min-height:100vh}
+.lateral{width:252px;flex:none;background:linear-gradient(180deg,var(--lateral),var(--lateral-2));color:var(--lateral-txt);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.marca{display:flex;align-items:center;gap:12px;padding:22px 20px 18px;color:#fff}
+.marca .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2b7de9,#0f4fa8);display:grid;place-items:center;box-shadow:0 4px 14px rgba(28,105,212,.45)}
+.marca .logo svg{width:22px;height:22px;stroke:#fff}
+.marca b{display:block;font-size:15px;line-height:1.2;font-weight:700}.marca small{color:var(--lateral-txt);font-size:12px}
+.nav{padding:8px 12px;flex:1;overflow-y:auto}
+.nav .grupo{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#5f6b80;margin:18px 10px 6px}
+.nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;color:var(--lateral-txt);font-weight:500;margin-bottom:2px;text-decoration:none}
+.nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav a.activo{background:rgba(43,125,233,.16);color:#fff;box-shadow:inset 3px 0 0 #2b7de9}
+.nav a.activo svg{color:#5aa0ff}
+.pie{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:10px}
+.avatar{width:34px;height:34px;border-radius:50%;background:#24324d;color:#fff;display:grid;place-items:center;font-weight:600;text-transform:uppercase}
+.pie .nombre{color:#fff;font-weight:600;font-size:13px}.pie form{margin-left:auto}
+.pie button{background:none;border:0;color:var(--lateral-txt);cursor:pointer;padding:6px;border-radius:8px}.pie button:hover{background:rgba(255,255,255,.08);color:#fff}
+.contenido{flex:1;min-width:0}
+.barra{display:none}
+main{max-width:1240px;margin:0 auto;padding:28px 32px 48px}
+
+/* ---------- Tipografía ---------- */
+h1{font-size:26px;line-height:1.25;margin:0 0 6px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h2{font-size:16px;margin:30px 0 12px;font-weight:600;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.suave{color:var(--suave)}p.suave{margin:0 0 18px}
+
+/* ---------- Componentes ---------- */
+.tarjeta{background:var(--panel);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);padding:20px;margin-bottom:18px}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin:18px 0 8px}
+.kpi{display:flex;gap:14px;align-items:flex-start;margin:0}
+.kpi .icono{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--azul-claro);color:var(--azul);flex:none}
+.kpi .icono.verde{background:var(--ok-f);color:var(--ok)}.kpi .icono.ambar{background:var(--alerta-f);color:var(--alerta)}.kpi .icono.rojo{background:var(--error-f);color:var(--error)}.kpi .icono.gris{background:var(--gris-f);color:#344054}
+.kpi .valor{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.kpi .etiqueta{color:var(--suave);font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--azul);color:#fff;border:1px solid var(--azul);border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.08);transition:background .15s,box-shadow .15s}
+.btn:hover{background:var(--azul-osc);text-decoration:none;box-shadow:0 4px 10px rgba(28,105,212,.25)}
+.btn.sec{background:#fff;color:#344054;border-color:#d0d5dd}.btn.sec:hover{background:#f9fafb;box-shadow:var(--sombra)}
+.btn.verde{background:#079455;border-color:#079455}.btn.verde:hover{background:#067647}
+.btn.peq{padding:5px 11px;font-size:13px;border-radius:8px}
+.btn svg.ic{width:16px;height:16px;stroke-width:2.2}
+.acciones{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 18px}
+.acciones form{margin:0}
+.etq{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--azul-claro);color:var(--azul);white-space:nowrap;line-height:1.5}
+.etq::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.etq.en_proceso,.etq.simulado,.etq.pendiente{background:var(--alerta-f);color:var(--alerta)}
+.etq.terminada,.etq.enviado,.etq.completado{background:var(--ok-f);color:var(--ok)}
+.etq.facturada,.etq.descartado{background:var(--gris-f);color:#475467}
+.etq.cancelada,.etq.error,.etq.vence{background:var(--error-f);color:var(--error)}
+
+/* ---------- Tablas ---------- */
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);overflow:hidden;margin-bottom:8px}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid #eef0f4;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+th{font-size:12px;font-weight:600;color:var(--suave);background:#f9fafb;text-transform:none;letter-spacing:0}
+tbody tr:hover td,table tr:hover td{background:#fafbff}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td a{font-weight:500}
+td input,td select{max-width:none}
+
+/* ---------- Formularios ---------- */
+form p{margin:0 0 16px}
+label,form p>label{display:block;font-weight:600;font-size:13px;margin-bottom:6px;color:#344054}
+input[type=text],input[type=email],input[type=number],input[type=date],input[type=password],input[type=tel],select,textarea{width:100%;max-width:560px;padding:9px 12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;color:var(--texto);background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:border .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:#84adff;box-shadow:0 0 0 4px rgba(28,105,212,.12)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--azul);vertical-align:-3px;margin-right:6px}
+form p:has(> input[type=checkbox]){display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+form p:has(> input[type=checkbox])>label{margin:0;order:2;font-weight:500}
+form p:has(> input[type=checkbox])>input{order:1;margin:0}
+form p:has(> input[type=checkbox])>.helptext{order:3;flex-basis:100%;margin-left:25px}
+.helptext{display:block;color:var(--tenue);font-size:12.5px;margin-top:4px}
+.errorlist{color:var(--error);padding:0;margin:4px 0;list-style:none;font-size:13px}
+.formulario{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
+.formulario p:has(textarea){grid-column:1/-1}.formulario textarea{max-width:none}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+dl{display:grid;grid-template-columns:160px 1fr;gap:10px 14px;margin:0}dt{color:var(--suave);font-size:13px}dd{margin:0;font-weight:500}
+ul.check{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+ul.check li{border:1px solid var(--borde);border-radius:10px;padding:8px 12px;background:#fcfcfd}
+ul.check label{font-weight:500;display:inline;margin:0}
+.mensajes{padding:0;margin:0 0 18px}
+.mensajes li{list-style:none;padding:12px 16px;border-radius:12px;margin-bottom:8px;background:var(--ok-f);color:var(--ok);border:1px solid #abefc6;font-weight:500}
+.mensajes li.error{background:var(--error-f);color:var(--error);border-color:#fecdca}.mensajes li.warning{background:var(--alerta-f);color:var(--alerta);border-color:#fedf89}
+.buscador{position:relative;flex:1;max-width:460px}.buscador svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--tenue);width:18px;height:18px}
+.buscador input{padding-left:38px;max-width:none}
+
+/* ---------- Acceso ---------- */
+.acceso{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
+.acceso .arte{background:radial-gradient(1200px 600px at -10% 110%,rgba(43,125,233,.35),transparent 60%),linear-gradient(160deg,#0b1220,#16223b);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between}
+.acceso .arte h2{font-size:34px;line-height:1.15;margin:0 0 14px;letter-spacing:-.02em;display:block}
+.acceso .arte p{color:#b7c2d6;max-width:420px;font-size:15px}
+.acceso .forma{display:grid;place-items:center;padding:32px}
+.acceso .forma .tarjeta{width:100%;max-width:400px;padding:32px}
+
+/* ---------- Celular y tablet ---------- */
+#menu-toggle{display:none}
+@media (max-width:960px){
+  .app{display:block}
+  .lateral{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-100%);transition:transform .2s;height:auto}
+  #menu-toggle:checked ~ .app .lateral{transform:none;box-shadow:0 0 0 100vmax rgba(11,18,32,.45)}
+  .barra{display:flex;align-items:center;gap:12px;background:var(--lateral);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:20}
+  .barra label{margin:0;color:#fff;cursor:pointer;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.08)}
+  .barra b{font-size:15px}
+  main{padding:20px 16px 40px}
+  h1{font-size:22px}
+  .rejilla{grid-template-columns:1fr 1fr;gap:10px}.rejilla .kpi{padding:14px;flex-direction:column;gap:8px}.kpi .valor{font-size:20px}
+  .dos,.formulario{grid-template-columns:1fr}
+  dl{grid-template-columns:120px 1fr}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  .acceso{grid-template-columns:1fr}.acceso .arte{padding:32px 24px;min-height:auto}.acceso .arte h2{font-size:26px}
+}
+@media print{.lateral,.barra,.acciones,.no-imprimir{display:none!important}main{padding:0}.tarjeta,table{box-shadow:none}}
 </style>
 </head>
 <body>
+{% include "taller/_iconos.html" %}
 {% if user.is_authenticated %}
-<header>
-  <div class="marca">{{ conf.nombre_taller }}</div>
-  <nav>
-    {% with u=request.resolver_match.url_name %}
-    <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}">Inicio</a>
-    <a href="{% url 'clientes' %}" class="{% if 'cliente' in u %}activo{% endif %}">Clientes</a>
-    <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u %}activo{% endif %}">Vehículos</a>
-    <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}">Órdenes</a>
-    <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}">Facturas</a>
-    <a href="{% url 'recordatorios' %}" class="{% if 'recordatorio' in u %}activo{% endif %}">Recordatorios</a>
-    <a href="{% url 'promociones' %}" class="{% if 'promocion' in u %}activo{% endif %}">Promociones</a>
-    <a href="{% url 'bitacora' %}" class="{% if u == 'bitacora' %}activo{% endif %}">Mensajes</a>
-    {% if user.is_staff %}<a href="/admin/">Configuración</a>{% endif %}
-    {% endwith %}
-  </nav>
-  <div class="usuario">{{ user.get_username }}
-    <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button>Salir</button></form></div>
-</header>
+<input type="checkbox" id="menu-toggle">
+<div class="app">
+  <aside class="lateral">
+    <div class="marca"><div class="logo"><svg class="ic"><use href="#i-orden"/></svg></div>
+      <div><b>{{ conf.nombre_taller }}</b><small>Administración del taller</small></div></div>
+    <nav class="nav">
+      {% with u=request.resolver_match.url_name %}
+      <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}"><svg class="ic"><use href="#i-inicio"/></svg>Inicio</a>
+      <div class="grupo">Operación</div>
+      <a href="{% url 'clientes' %}" class="{% if 'cliente' in u %}activo{% endif %}"><svg class="ic"><use href="#i-clientes"/></svg>Clientes</a>
+      <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u %}activo{% endif %}"><svg class="ic"><use href="#i-auto"/></svg>Vehículos</a>
+      <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}"><svg class="ic"><use href="#i-orden"/></svg>Órdenes de servicio</a>
+      <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}"><svg class="ic"><use href="#i-factura"/></svg>Facturas</a>
+      <div class="grupo">Clientes y marketing</div>
+      <a href="{% url 'recordatorios' %}" class="{% if 'recordatorio' in u %}activo{% endif %}"><svg class="ic"><use href="#i-campana"/></svg>Recordatorios</a>
+      <a href="{% url 'promociones' %}" class="{% if 'promocion' in u %}activo{% endif %}"><svg class="ic"><use href="#i-promo"/></svg>Promociones</a>
+      <a href="{% url 'bitacora' %}" class="{% if u == 'bitacora' %}activo{% endif %}"><svg class="ic"><use href="#i-mensaje"/></svg>Mensajes</a>
+      {% if user.is_staff %}<div class="grupo">Sistema</div>
+      <a href="/admin/"><svg class="ic"><use href="#i-config"/></svg>Configuración</a>{% endif %}
+      {% endwith %}
+    </nav>
+    <div class="pie"><div class="avatar">{{ user.get_username|slice:":1" }}</div><div class="nombre">{{ user.get_username }}</div>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Salir" aria-label="Salir"><svg class="ic"><use href="#i-salir"/></svg></button></form></div>
+  </aside>
+  <div class="contenido">
+    <div class="barra"><label for="menu-toggle" aria-label="Abrir menú"><svg class="ic"><use href="#i-menu"/></svg></label><b>{{ conf.nombre_taller }}</b></div>
+    <main>
+      {% if messages %}<ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% block contenido %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+{% block publico %}{% endblock %}
 {% endif %}
-<main>
-{% if messages %}<ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
-{% block contenido %}{% endblock %}
-</main>
 </body>
 </html>

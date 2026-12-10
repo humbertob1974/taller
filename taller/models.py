@@ -76,9 +76,9 @@ class Cliente(models.Model):
     empresa = models.CharField(max_length=120, blank=True)
     telefono = models.CharField("Teléfono celular", max_length=30, blank=True,
                                 help_text="Formato internacional, ej. +19565551234")
-    whatsapp = models.CharField(max_length=30, blank=True, help_text="Vacío = mismo que el celular")
+    whatsapp = models.CharField("WhatsApp", max_length=30, blank=True, help_text="Vacío = mismo que el celular")
     correo = models.EmailField(blank=True)
-    direccion = models.CharField(max_length=250, blank=True)
+    direccion = models.CharField("Dirección", max_length=250, blank=True)
     idioma = models.CharField(max_length=2, choices=IDIOMAS, default="es")
     acepta_correo = models.BooleanField("Acepta correos", default=True)
     acepta_sms = models.BooleanField("Acepta SMS", default=False)

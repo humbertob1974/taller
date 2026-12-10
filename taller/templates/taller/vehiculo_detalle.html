@@ -1,7 +1,7 @@
 {% extends "taller/base.html" %}{% load humanize %}
 {% block contenido %}
 <h1>{{ v.anio }} {{ v.marca }} {{ v.modelo }} {% if v.chasis %}<span class="suave">({{ v.chasis }})</span>{% endif %}</h1>
-<div class="acciones"><a class="btn" href="{% url 'orden_nueva' v.pk %}">+ Nueva orden de servicio</a><a class="btn sec" href="{% url 'vehiculo_editar' v.pk %}">Editar</a></div>
+<div class="acciones"><a class="btn" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Nueva orden de servicio</a><a class="btn sec" href="{% url 'vehiculo_editar' v.pk %}">Editar</a></div>
 <div class="dos">
 <div class="tarjeta"><dl>
 <dt>Cliente</dt><dd><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a> · {{ v.cliente.telefono }}</dd>

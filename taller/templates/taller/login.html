@@ -1,7 +1,19 @@
 {% extends "taller/base.html" %}
-{% block contenido %}
-<div class="tarjeta" style="max-width:380px;margin:60px auto">
-<h1>{{ conf.nombre_taller }}</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Entrar</button></form>
+{% block publico %}
+<div class="acceso">
+  <div class="arte">
+    <div class="marca" style="padding:0"><div class="logo"><svg class="ic"><use href="#i-orden"/></svg></div><div><b>{{ conf.nombre_taller }}</b><small>Administración del taller</small></div></div>
+    <div><h2>Todo tu taller en un solo lugar.</h2><p>Clientes, vehículos, órdenes de servicio, facturas y recordatorios automáticos para que ningún auto se quede sin su mantenimiento.</p></div>
+    <small style="color:#7d8aa3">{{ conf.direccion }}</small>
+  </div>
+  <div class="forma"><div class="tarjeta">
+    <h1 style="font-size:22px">Iniciar sesión</h1><p class="suave">Escribe tu usuario y contraseña.</p>
+    {% if form.errors %}<ul class="mensajes"><li class="error">Usuario o contraseña incorrectos.</li></ul>{% endif %}
+    <form method="post">{% csrf_token %}
+      <p><label for="id_username">Usuario</label>{{ form.username }}</p>
+      <p><label for="id_password">Contraseña</label>{{ form.password }}</p>
+      <button class="btn" style="width:100%;justify-content:center;padding:11px">Entrar</button>
+    </form>
+  </div></div>
 </div>
 {% endblock %}

@@ -1,11 +1,11 @@
 {% extends "taller/base.html" %}
 {% block contenido %}
 <h1>Clientes</h1>
-<form method="get" class="acciones"><input type="text" name="q" value="{{ q }}" placeholder="Nombre, teléfono, correo, VIN, placas o modelo" style="max-width:420px">
-<button class="btn sec">Buscar</button><a class="btn" href="{% url 'cliente_nuevo' %}">+ Nuevo cliente</a></form>
+<form method="get" class="acciones"><div class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" value="{{ q }}" placeholder="Nombre, teléfono, correo, VIN, placas o modelo"></div>
+<button class="btn sec">Buscar</button><a class="btn" href="{% url 'cliente_nuevo' %}"><svg class="ic"><use href="#i-mas"/></svg>Nuevo cliente</a></form>
 <table><tr><th>Cliente</th><th>Teléfono</th><th>Correo</th><th>Vehículos</th></tr>
 {% for c in clientes %}<tr><td><a href="{{ c.get_absolute_url }}">{{ c.nombre_completo }}</a>{% if c.empresa %}<br><span class="suave">{{ c.empresa }}</span>{% endif %}</td>
 <td>{{ c.telefono }}</td><td>{{ c.correo }}</td><td>{% for v in c.vehiculos.all %}<a href="{{ v.get_absolute_url }}">{{ v }}</a><br>{% empty %}<span class="suave">Sin autos</span><br>{% endfor %}
-<a class="btn peq sec" href="{% url 'vehiculo_nuevo' c.pk %}">+ Agregar auto</a></td></tr>
+<a class="btn peq sec" href="{% url 'vehiculo_nuevo' c.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Agregar auto</a></td></tr>
 {% empty %}<tr><td colspan="4" class="suave">{% if q %}Sin resultados.{% else %}Aún no hay clientes. Empieza con <a href="{% url 'cliente_nuevo' %}">+ Nuevo cliente</a>; al guardarlo, el sistema te pide su primer auto.{% endif %}</td></tr>{% endfor %}</table>
 {% endblock %}

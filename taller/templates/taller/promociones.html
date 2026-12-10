@@ -9,5 +9,5 @@
 <td><form method="post" action="{% url 'promocion_enviar' p.pk %}">{% csrf_token %}<button class="btn peq">Enviar ahora</button></form></td></tr>
 {% empty %}<tr><td colspan="7" class="suave">Sin promociones.</td></tr>{% endfor %}</table>
 <h2>Nueva promoción</h2>
-<div class="tarjeta"><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Crear</button></form></div>
+<form method="post">{% csrf_token %}<div class="tarjeta"><div class="formulario">{{ form.as_p }}</div><button class="btn">Crear promoción</button></div></form>
 {% endblock %}
