@@ -1,0 +1,24 @@
+# Blueprint de Render (plan gratuito). La base de datos vive en Neon (gratis, no expira).
+services:
+  - type: web
+    name: taller
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: ./build.sh
+    startCommand: gunicorn config.wsgi --workers 2 --timeout 60
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: TIME_ZONE
+        value: America/Chicago
+      - key: DATABASE_URL
+        sync: false   # pega aquí la cadena de conexión de Neon
+      - key: DJANGO_ADMIN_USER
+        sync: false
+      - key: DJANGO_ADMIN_PASSWORD
+        sync: false

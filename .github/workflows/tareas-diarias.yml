@@ -1,0 +1,44 @@
+# Corre todos los días a las 9:00 AM hora del centro (15:00 UTC; 14:00 UTC en horario de verano).
+# Envía los recordatorios que vencen y, los lunes, las promociones vigentes.
+# Requiere el secreto DATABASE_URL (Neon). Opcionales: EMAIL_* y TWILIO_*.
+name: Tareas diarias del taller
+
+on:
+  schedule:
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+    inputs:
+      promos:
+        description: "Enviar promociones aunque no sea lunes"
+        type: boolean
+        default: false
+
+jobs:
+  tareas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: tareas-programadas
+      TIME_ZONE: America/Chicago
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
+      EMAIL_PORT: ${{ secrets.EMAIL_PORT }}
+      EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+      EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+      DEFAULT_FROM_EMAIL: ${{ secrets.DEFAULT_FROM_EMAIL }}
+      TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+      TWILIO_SMS_FROM: ${{ secrets.TWILIO_SMS_FROM }}
+      TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Verificar que existe la base de datos
+        run: test -n "$DATABASE_URL" || (echo "Falta el secreto DATABASE_URL" && exit 1)
+      - name: Enviar recordatorios y promociones
+        run: python manage.py tareas_diarias ${{ inputs.promos && '--promos' || '' }}

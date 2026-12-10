@@ -1,5 +1,6 @@
 Django>=5.2,<6
 reportlab>=4.2
-# Para producción con PostgreSQL:
-# psycopg[binary]>=3.2
-# gunicorn>=23
+dj-database-url>=2.2
+whitenoise>=6.7
+gunicorn>=23
+psycopg[binary]>=3.2

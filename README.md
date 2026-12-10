@@ -55,10 +55,29 @@ Envía los recordatorios que vencen y, los lunes, las promociones vigentes (`--p
 En Mac/Linux con `crontab -e`: `0 9 * * * cd /ruta/al/taller && .venv/bin/python manage.py tareas_diarias`.
 En Windows: Programador de tareas.
 
-## Producción
+## Publicarlo gratis para pruebas (Render + Neon + GitHub Actions)
+
+| Pieza | Servicio gratuito | Límite a tomar en cuenta |
+| --- | --- | --- |
+| Sistema web | Render, plan Free | Se duerme tras 15 min sin uso; la primera visita tarda ~1 min en despertar |
+| Base de datos | Neon, plan Free | 1 GB; no expira |
+| Tarea diaria (recordatorios y promociones) | GitHub Actions en este repositorio | Corre a las 9:00 AM (centro) |
+
+1. **Neon**: crea una cuenta en https://neon.tech, un proyecto llamado `taller` y copia la *connection string*
+   (`postgresql://…?sslmode=require`).
+2. **Render**: entra a https://render.com con tu cuenta de GitHub → *New* → *Blueprint* → elige este repositorio.
+   Te pedirá `DATABASE_URL` (la de Neon), `DJANGO_ADMIN_USER` y `DJANGO_ADMIN_PASSWORD` (tu usuario del sistema).
+   Al terminar te da una dirección `https://taller-xxxx.onrender.com`.
+3. **GitHub**: en este repositorio → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*:
+   `DATABASE_URL` con la misma cadena de Neon. Para correo/SMS reales agrega también `EMAIL_*` y `TWILIO_*`.
+   La tarea se puede lanzar a mano en *Actions* → *Tareas diarias del taller* → *Run workflow*.
+
+En Render, las mismas variables `EMAIL_*` y `TWILIO_*` activan el envío de facturas por correo desde el sistema.
+
+## Producción (servidor propio)
 
 Variables: `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
-y `DB_ENGINE=postgres` con `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`. Servir con `gunicorn config.wsgi`.
+`DATABASE_URL`. Servir con `gunicorn config.wsgi` y programar `python manage.py tareas_diarias` una vez al día.
 
 ## Pruebas
 
