@@ -32,7 +32,7 @@ def generar_pdf(factura):
     elems = []
 
     encabezado = [
-        [Paragraph(f"<b><font size=15>{e(conf.nombre_taller)}</font></b><br/>{e(conf.direccion)}<br/>"
+        [Paragraph(f"<b><font size=13>{e(conf.nombre_taller)}</font></b><br/>{e(conf.direccion)}<br/>"
                    f"{e(conf.telefono)} {e(conf.correo)}<br/>"
                    + (f"Sales tax permit: {e(conf.permiso_sales_tax)}" if conf.permiso_sales_tax else ""), chico),
          Paragraph(f"<b><font size=15>INVOICE / FACTURA</font></b><br/>No. <b>{factura.folio}</b><br/>"

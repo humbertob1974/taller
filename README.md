@@ -1,4 +1,4 @@
-# Sistema de administración del taller
+# 22 ELEVEN BAVARIAN MOTORWORKS · Sistema de administración del taller
 
 Aplicación web (Python/Django) para un taller especializado en BMW que también atiende otras marcas.
 

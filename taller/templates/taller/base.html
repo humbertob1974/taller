@@ -23,7 +23,7 @@ a{color:var(--azul);text-decoration:none}a:hover{text-decoration:underline}
 .app{display:flex;min-height:100vh}
 .lateral{width:252px;flex:none;background:linear-gradient(180deg,var(--lateral),var(--lateral-2));color:var(--lateral-txt);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
 .marca{display:flex;align-items:center;gap:12px;padding:22px 20px 18px;color:#fff}
-.marca .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2b7de9,#0f4fa8);display:grid;place-items:center;box-shadow:0 4px 14px rgba(28,105,212,.45)}
+.marca .logo{flex:none;width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2b7de9,#0f4fa8);display:grid;place-items:center;box-shadow:0 4px 14px rgba(28,105,212,.45)}
 .marca .logo svg{width:22px;height:22px;stroke:#fff}
 .marca b{display:block;font-size:15px;line-height:1.2;font-weight:700}.marca small{color:var(--lateral-txt);font-size:12px}
 .nav{padding:8px 12px;flex:1;overflow-y:auto}
@@ -51,7 +51,7 @@ h2{font-size:16px;margin:30px 0 12px;font-weight:600;display:flex;align-items:ce
 .kpi{display:flex;gap:14px;align-items:flex-start;margin:0}
 .kpi .icono{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--azul-claro);color:var(--azul);flex:none}
 .kpi .icono.verde{background:var(--ok-f);color:var(--ok)}.kpi .icono.ambar{background:var(--alerta-f);color:var(--alerta)}.kpi .icono.rojo{background:var(--error-f);color:var(--error)}.kpi .icono.gris{background:var(--gris-f);color:#344054}
-.kpi .valor{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.kpi .etiqueta{color:var(--suave);font-size:13px}
+.kpi .valor{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.kpi .etiqueta{color:var(--suave);font-size:13px}
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--azul);color:#fff;border:1px solid var(--azul);border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.08);transition:background .15s,box-shadow .15s}
 .btn:hover{background:var(--azul-osc);text-decoration:none;box-shadow:0 4px 10px rgba(28,105,212,.25)}
 .btn.sec{background:#fff;color:#344054;border-color:#d0d5dd}.btn.sec:hover{background:#f9fafb;box-shadow:var(--sombra)}

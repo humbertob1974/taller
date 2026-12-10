@@ -26,7 +26,7 @@ def sumar_meses(fecha, meses):
 # Configuración del taller (un solo registro)
 # ---------------------------------------------------------------------------
 class Configuracion(models.Model):
-    nombre_taller = models.CharField(max_length=120, default="Mi Taller BMW")
+    nombre_taller = models.CharField(max_length=120, default="22 ELEVEN BAVARIAN MOTORWORKS")
     direccion = models.CharField(max_length=250, blank=True, default="Laredo, TX")
     telefono = models.CharField(max_length=30, blank=True)
     correo = models.EmailField(blank=True)
