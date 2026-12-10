@@ -45,6 +45,7 @@ class Command(BaseCommand):
             if estatus == "facturar":
                 f = o.facturar()
                 f.pagada, f.metodo_pago, f.fecha_pago = True, "tarjeta", o.fecha_entrada
+                f.aplicar_comision()
                 f.save()
             else:
                 o.estatus = estatus

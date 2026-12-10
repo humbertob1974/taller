@@ -14,9 +14,10 @@
 <dt>Consumibles</dt><dd>${{ f.subtotal_consumibles|floatformat:2|intcomma }}</dd>
 {% if f.descuento %}<dt>Descuento recurrente</dt><dd>-${{ f.descuento|floatformat:2|intcomma }}</dd>{% endif %}
 <dt>Sales tax</dt><dd>{{ f.tasa_impuesto|floatformat:"-3" }}% sobre ${{ f.base_gravable|floatformat:2|intcomma }} = ${{ f.impuesto|floatformat:2|intcomma }}</dd>
+{% if f.comision_tarjeta %}<dt style="color:var(--error)">Comisión tarjeta ({{ f.comision_pct|floatformat:"-2" }}%)</dt><dd style="color:var(--error)">${{ f.comision_tarjeta|floatformat:2|intcomma }}</dd>{% endif %}
 <dt><strong>Total</strong></dt><dd><strong>${{ f.total|floatformat:2|intcomma }}</strong></dd>
 </dl></div>
 <div class="tarjeta"><h2 style="margin-top:0">Registrar pago</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Guardar</button></form></div>
+<form method="post">{% csrf_token %}{{ form.as_p }}<p class="suave">Si eliges tarjeta de crédito, se suma automáticamente {{ conf.comision_tarjeta_pct|floatformat:"-2" }}% de comisión al total.</p><button class="btn">Guardar</button></form></div>
 </div>
 {% endblock %}

@@ -43,6 +43,9 @@ class Configuracion(models.Model):
     recurrente_meses = models.PositiveSmallIntegerField("Ventana en meses", default=12)
     descuento_recurrente_pct = models.DecimalField(
         "Descuento recurrente sobre mano de obra (%)", max_digits=5, decimal_places=2, default=Decimal("10"))
+    comision_tarjeta_pct = models.DecimalField(
+        "Comisión por pago con tarjeta (%)", max_digits=5, decimal_places=2, default=Decimal("5"),
+        help_text="Se suma automáticamente a la factura cuando el método de pago es tarjeta. 0 = sin comisión.")
     dias_anticipacion_recordatorio = models.PositiveSmallIntegerField(
         "Avisar con cuántos días de anticipación", default=7)
     terminos_factura = models.TextField(
@@ -366,7 +369,7 @@ class RenglonOrden(models.Model):
 # Facturación (Texas: factura separada, tax sobre partes y consumibles)
 # ---------------------------------------------------------------------------
 class Factura(models.Model):
-    METODOS = [("", "—"), ("efectivo", "Efectivo"), ("tarjeta", "Tarjeta"), ("cheque", "Cheque"),
+    METODOS = [("", "—"), ("efectivo", "Efectivo"), ("tarjeta", "Tarjeta de crédito"), ("cheque", "Cheque"),
                ("transferencia", "Transferencia / Zelle"), ("otro", "Otro")]
     orden = models.OneToOneField(OrdenServicio, on_delete=models.PROTECT, related_name="factura")
     fecha = models.DateField(default=timezone.localdate)
@@ -378,6 +381,8 @@ class Factura(models.Model):
     tasa_impuesto = models.DecimalField(max_digits=5, decimal_places=3)
     impuesto = models.DecimalField(max_digits=12, decimal_places=2)
     total = models.DecimalField(max_digits=12, decimal_places=2)
+    comision_tarjeta = models.DecimalField("Comisión por tarjeta", max_digits=12, decimal_places=2, default=0)
+    comision_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     pagada = models.BooleanField(default=False)
     metodo_pago = models.CharField(max_length=15, choices=METODOS, blank=True)
     fecha_pago = models.DateField(null=True, blank=True)
@@ -396,6 +401,23 @@ class Factura(models.Model):
     @property
     def subtotal(self):
         return self.subtotal_partes + self.subtotal_mano_obra + self.subtotal_consumibles
+
+    @property
+    def total_sin_comision(self):
+        return self.total - self.comision_tarjeta
+
+    def aplicar_comision(self):
+        """Suma la comisión de tarjeta al total si el método es tarjeta; la quita si se cambia a otro método."""
+        base = self.total_sin_comision
+        if self.metodo_pago == "tarjeta":
+            pct = Configuracion.actual().comision_tarjeta_pct
+            if not self.comision_tarjeta:
+                self.comision_pct = pct
+                self.comision_tarjeta = redondear(base * pct / 100)
+        else:
+            self.comision_tarjeta = Decimal("0")
+            self.comision_pct = Decimal("0")
+        self.total = base + self.comision_tarjeta
 
     def get_absolute_url(self):
         return reverse("factura_detalle", args=[self.pk])

@@ -11,6 +11,7 @@
 <div class="tarjeta"><div class="seccion-form">Impuestos</div>
   {% with campo=form.tasa_sales_tax %}{% include "taller/_campo.html" %}{% endwith %}
   {% with campo=form.gravar_mano_obra %}{% include "taller/_campo.html" %}{% endwith %}
+  {% with campo=form.comision_tarjeta_pct %}{% include "taller/_campo.html" %}{% endwith %}
 </div>
 <div class="tarjeta"><div class="seccion-form">Clientes recurrentes</div>
   {% with campo=form.recurrente_min_ordenes %}{% include "taller/_campo.html" %}{% endwith %}

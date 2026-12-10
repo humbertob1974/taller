@@ -166,7 +166,7 @@ class ConfiguracionVistasTests(Base):
                                                      "permiso_sales_tax", "unidad_distancia", "recurrente_min_ordenes",
                                                      "recurrente_meses", "dias_anticipacion_recordatorio",
                                                      "terminos_factura"]}
-        datos.update(tasa_sales_tax="8.25", descuento_recurrente_pct="15")
+        datos.update(tasa_sales_tax="8.25", descuento_recurrente_pct="15", comision_tarjeta_pct="5")
         self.client.post("/configuracion/", datos)
         self.assertEqual(Configuracion.actual().descuento_recurrente_pct, Decimal("15"))
         self.client.post("/configuracion/usuarios/", {"username": "beto", "password1": "Taller-2026-xyz",
@@ -188,3 +188,23 @@ class CorreoTests(Base):
         m = mail.outbox[0]
         self.assertIn("cid:logo", m.alternatives[0][0])
         self.assertTrue(any(getattr(a, "get", lambda k: None)("Content-ID") == "<logo>" for a in m.attachments))
+
+
+class ComisionTarjetaTests(Base):
+    def test_comision_se_suma_y_se_quita(self):
+        f = self.orden().facturar()  # total 419.08
+        f.metodo_pago, f.pagada = "tarjeta", True
+        f.aplicar_comision(); f.save()
+        self.assertEqual(f.comision_tarjeta, Decimal("20.95"))
+        self.assertEqual(f.total, Decimal("440.03"))
+        f.aplicar_comision()  # no se duplica
+        self.assertEqual(f.total, Decimal("440.03"))
+        f.metodo_pago = "efectivo"; f.aplicar_comision()
+        self.assertEqual((f.comision_tarjeta, f.total), (Decimal("0"), Decimal("419.08")))
+
+    def test_pdf_pagado_con_tarjeta(self):
+        from .factura_pdf import generar_pdf
+        f = self.orden().facturar()
+        f.metodo_pago, f.pagada, f.fecha_pago = "tarjeta", True, timezone.localdate()
+        f.aplicar_comision(); f.save()
+        self.assertTrue(generar_pdf(f).startswith(b"%PDF"))

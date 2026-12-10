@@ -202,6 +202,7 @@ def factura_detalle(request, pk):
     form = PagoForm(request.POST or None, instance=f)
     if request.method == "POST" and form.is_valid():
         f = form.save(commit=False)
+        f.aplicar_comision()
         if f.pagada and not f.fecha_pago:
             f.fecha_pago = timezone.localdate()
         f.save()

@@ -17,7 +17,11 @@ from .models import Configuracion
 
 
 TIPO_CORTO = {"parte": "Parts", "mano_obra": "Labor", "consumible": "Shop supplies"}
-PAGO_EN = {"efectivo": "Cash", "tarjeta": "Card", "cheque": "Check", "transferencia": "Transfer / Zelle", "otro": "Other"}
+PAGO_EN = {"efectivo": "Cash", "tarjeta": "Credit card", "cheque": "Check", "transferencia": "Transfer / Zelle", "otro": "Other"}
+
+
+def pct(v):
+    return f"{v.normalize():f}" if v == v.to_integral() else f"{v:g}"
 
 
 def dinero(v):
@@ -94,13 +98,25 @@ def generar_pdf(factura):
            ["Shop supplies", dinero(factura.subtotal_consumibles)]]
     if factura.descuento:
         tot.append(["Loyal customer discount", f"-{dinero(factura.descuento)}"])
-    tot += [[f"Sales tax {factura.tasa_impuesto:g}% on {dinero(factura.base_gravable)}", dinero(factura.impuesto)],
-            ["TOTAL", dinero(factura.total)]]
+    tot.append([f"Sales tax {factura.tasa_impuesto:g}% on {dinero(factura.base_gravable)}", dinero(factura.impuesto)])
+    estilo = [("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9)]
+    if factura.comision_tarjeta:
+        tot.append(["Subtotal", dinero(factura.total_sin_comision)])
+        tot.append([f"Credit card processing fee ({pct(factura.comision_pct)}%)", dinero(factura.comision_tarjeta)])
+        fila = len(tot) - 1
+        estilo += [("TEXTCOLOR", (0, fila), (-1, fila), ROJO), ("FONTNAME", (0, fila), (-1, fila), "Helvetica-Bold")]
+    tot.append(["TOTAL", dinero(factura.total)])
+    estilo += [("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (0, -1), (-1, -1), 11),
+               ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black)]
     t = Table(tot, colWidths=[2.6 * inch, 1.2 * inch], hAlign="RIGHT")
-    t.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9),
-                           ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (0, -1), (-1, -1), 11),
-                           ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black)]))
+    t.setStyle(TableStyle(estilo))
     elems += [t, Spacer(1, 6)]
+    if factura.comision_tarjeta:
+        aviso = st["Normal"].clone("aviso", fontSize=10, leading=13, textColor=ROJO, borderColor=ROJO, borderWidth=1,
+                                   borderPadding=6, backColor=colors.HexColor("#fff1f2"))
+        elems += [Spacer(1, 4), Paragraph(
+            f"<b>PAID WITH CREDIT CARD.</b> A {pct(factura.comision_pct)}% credit card processing fee "
+            f"({dinero(factura.comision_tarjeta)}) was added to this invoice.", aviso), Spacer(1, 10)]
     estado = f"PAID ({PAGO_EN.get(factura.metodo_pago, '')}, {factura.fecha_pago:%m/%d/%Y})" \
         if factura.pagada and factura.fecha_pago else ("PAID" if factura.pagada else "BALANCE DUE")
     elems.append(Paragraph(f"<b>Status:</b> {estado}", chico))
@@ -110,5 +126,23 @@ def generar_pdf(factura):
         elems += [Spacer(1, 8), Paragraph(f"<b>Recommendations:</b> {e(orden.recomendaciones)}", chico)]
     if conf.terminos_factura:
         elems += [Spacer(1, 12), Paragraph(e(conf.terminos_factura), chico)]
-    doc.build(elems)
+    def sello(canvas, documento):
+        if not factura.pagada:
+            return
+        canvas.saveState()
+        w, h = letter
+        canvas.translate(w / 2, h / 2)
+        canvas.rotate(35)
+        canvas.setFillColor(colors.Color(0.85, 0.0, 0.05, alpha=0.28))
+        canvas.setStrokeColor(colors.Color(0.85, 0.0, 0.05, alpha=0.4))
+        canvas.setLineWidth(6)
+        canvas.roundRect(-190, -62, 380, 124, 18, stroke=1, fill=0)
+        canvas.setFont("Helvetica-Bold", 110)
+        canvas.drawCentredString(0, -38, "PAID")
+        if factura.fecha_pago:
+            canvas.setFont("Helvetica-Bold", 14)
+            canvas.drawCentredString(0, -56, f"{factura.fecha_pago:%m/%d/%Y}")
+        canvas.restoreState()
+
+    doc.build(elems, onFirstPage=sello, onLaterPages=sello)
     return buf.getvalue()
