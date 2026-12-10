@@ -13,6 +13,11 @@ from .forms import ClienteForm, OrdenForm, PagoForm, PromocionForm, RenglonFormS
 from .models import Cliente, Factura, Mensaje, OrdenServicio, Promocion, Recordatorio, Vehiculo
 
 
+def privacidad(request):
+    """Política de privacidad pública (sin login), requerida por los proveedores de correo y SMS."""
+    return render(request, "taller/privacidad.html")
+
+
 @login_required
 def inicio(request):
     hoy = timezone.localdate()

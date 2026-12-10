@@ -148,6 +148,11 @@ class VistasTests(Base):
     def test_requiere_login(self):
         self.assertEqual(self.client.get("/").status_code, 302)
 
+    def test_politica_de_privacidad_publica(self):
+        r = self.client.get("/privacy-policy/")
+        self.assertContains(r, "Privacy Policy")
+        self.assertContains(r, "STOP")
+
 
 class ConfiguracionVistasTests(Base):
     def setUp(self):
