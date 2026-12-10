@@ -103,8 +103,11 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "login"
 
-# Correo
-if os.environ.get("EMAIL_HOST"):
+# Correo: Brevo por API (funciona en Render Free), SMTP, o consola si no hay nada configurado.
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+if BREVO_API_KEY:
+    EMAIL_BACKEND = "taller.brevo.BrevoBackend"
+elif os.environ.get("EMAIL_HOST"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = os.environ["EMAIL_HOST"]
     EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
@@ -114,6 +117,7 @@ if os.environ.get("EMAIL_HOST"):
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "taller@example.com")
+CORREO_CONFIGURADO = EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend"
 
 # Twilio (SMS y WhatsApp)
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")

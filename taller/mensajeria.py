@@ -41,8 +41,8 @@ def enviar(cliente, canal, asunto, cuerpo, tipo="otro", recordatorio=None, promo
         destino = cliente.correo
         try:
             construir(asunto, cuerpo, [destino]).send()
-            smtp = settings.EMAIL_BACKEND.endswith("smtp.EmailBackend")
-            estatus, detalle = ("enviado", "") if smtp else ("simulado", "Correo en consola (sin SMTP)")
+            estatus, detalle = ("enviado", "") if settings.CORREO_CONFIGURADO else (
+                "simulado", "Correo sin configurar (falta BREVO_API_KEY)")
         except Exception as e:  # noqa: BLE001 - se registra cualquier falla del servidor de correo
             estatus, detalle = "error", str(e)[:300]
     elif canal == "sms":

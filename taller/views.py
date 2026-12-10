@@ -238,9 +238,19 @@ def factura_enviar(request, pk):
                     f"for ${f.total:,.2f} for your {f.orden.vehiculo.anio} {f.orden.vehiculo.marca} "
                     f"{f.orden.vehiculo.modelo}.\n\nThank you for trusting us with your vehicle.", [c.correo], idioma="en")
     msg.attach(f"Invoice-{f.folio}.pdf", generar_pdf(f), "application/pdf")
-    msg.send()
+    if not settings.CORREO_CONFIGURADO:
+        messages.error(request, "La factura NO se envió: el correo del sistema todavía no está configurado. "
+                                "Ve a Configuración → Taller y facturación para ver cómo activarlo.")
+        return redirect(f)
+    try:
+        msg.send()
+    except Exception as e:  # noqa: BLE001 - se muestra al usuario cualquier falla del proveedor
+        Mensaje.objects.create(cliente=c, canal="correo", tipo="factura", destino=c.correo, asunto=msg.subject,
+                               cuerpo=msg.body, estatus="error", detalle=str(e)[:300])
+        messages.error(request, f"La factura NO se envió. El servicio de correo respondió: {str(e)[:200]}")
+        return redirect(f)
     Mensaje.objects.create(cliente=c, canal="correo", tipo="factura", destino=c.correo, asunto=msg.subject,
-                           cuerpo=msg.body, estatus="enviado" if "smtp" in settings.EMAIL_BACKEND else "simulado")
+                           cuerpo=msg.body, estatus="enviado")
     messages.success(request, f"Factura enviada a {c.correo}.")
     return redirect(f)
 
@@ -322,7 +332,10 @@ def configuracion(request):
         form.save()
         messages.success(request, "Configuración guardada.")
         return redirect("configuracion")
-    return render(request, "taller/config_general.html", {"form": form, "seccion": "general"})
+    from django.conf import settings
+    return render(request, "taller/config_general.html", {
+        "form": form, "seccion": "general", "correo_configurado": settings.CORREO_CONFIGURADO,
+        "remitente": settings.DEFAULT_FROM_EMAIL})
 
 
 @staff_member_required(login_url="login")

@@ -18,6 +18,10 @@ services:
         value: America/Chicago
       - key: DATABASE_URL
         sync: false   # pega aquí la cadena de conexión de Neon
+      - key: BREVO_API_KEY
+        sync: false   # clave de API de Brevo para enviar correos
+      - key: DEFAULT_FROM_EMAIL
+        sync: false   # remitente verificado en Brevo, ej. 22 ELEVEN <tucorreo@gmail.com>
       - key: DJANGO_ADMIN_USER
         sync: false
       - key: DJANGO_ADMIN_PASSWORD

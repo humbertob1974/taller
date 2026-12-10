@@ -208,3 +208,44 @@ class ComisionTarjetaTests(Base):
         f.metodo_pago, f.pagada, f.fecha_pago = "tarjeta", True, timezone.localdate()
         f.aplicar_comision(); f.save()
         self.assertTrue(generar_pdf(f).startswith(b"%PDF"))
+
+
+class EnvioFacturaTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe", password="clave-segura-123")
+        self.f = self.orden().facturar()
+
+    def test_sin_correo_configurado_avisa_y_no_finge(self):
+        from django.test import override_settings
+        with override_settings(CORREO_CONFIGURADO=False):
+            r = self.client.post(f"/facturas/{self.f.pk}/enviar/", follow=True)
+        self.assertContains(r, "NO se envió")
+        self.assertFalse(Mensaje.objects.filter(tipo="factura", estatus="enviado").exists())
+
+    def test_envio_por_brevo(self):
+        import json
+        from unittest import mock
+        from django.test import override_settings
+        llamadas = []
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"messageId":"x"}'
+
+        def falso_urlopen(req, timeout=0):
+            llamadas.append(json.loads(req.data))
+            return Resp()
+
+        with override_settings(CORREO_CONFIGURADO=True, EMAIL_BACKEND="taller.brevo.BrevoBackend",
+                               BREVO_API_KEY="k", DEFAULT_FROM_EMAIL="22 ELEVEN <taller@ejemplo.com>"), \
+                mock.patch("taller.brevo.urllib.request.urlopen", falso_urlopen):
+            r = self.client.post(f"/facturas/{self.f.pk}/enviar/", follow=True)
+        self.assertContains(r, "Factura enviada")
+        d = llamadas[0]
+        self.assertEqual(d["to"], [{"email": "ana@ejemplo.com"}])
+        self.assertEqual(d["sender"]["email"], "taller@ejemplo.com")
+        self.assertTrue(d["attachment"][0]["name"].endswith(".pdf"))
+        self.assertIn("htmlContent", d)
