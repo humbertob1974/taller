@@ -41,7 +41,16 @@ class EmailJSBackend(BaseEmailBackend):
                     "user_id": settings.EMAILJS_PUBLIC_KEY,
                     "accessToken": settings.EMAILJS_PRIVATE_KEY,
                     "template_params": {
+                        # Alias por si la plantilla usa otro nombre en "To Email" ({{email}}, {{to}}, etc.)
                         "to_email": parseaddr(destino)[1],
+                        "email": parseaddr(destino)[1],
+                        "to": parseaddr(destino)[1],
+                        "user_email": parseaddr(destino)[1],
+                        "recipient": parseaddr(destino)[1],
+                        "to_name": parseaddr(destino)[0] or parseaddr(destino)[1],
+                        "name": nombre or "",
+                        "title": msg.subject,
+                        "message": html or msg.body.replace("\n", "<br>"),
                         "subject": msg.subject,
                         "from_name": nombre or "",
                         "reply_to": correo,
