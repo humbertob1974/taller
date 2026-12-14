@@ -1,0 +1,14 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+<h1>Presupuestos</h1>
+<p class="suave">Cotiza partes y mano de obra para el cliente. Lo puedes imprimir o mandarlo por correo, y cuando el cliente lo aprueba lo conviertes en orden de servicio con un clic.</p>
+<div class="acciones"><a class="btn peq {% if estatus %}sec{% endif %}" href="?">Todos</a>
+{% for val, nom in opciones %}<a class="btn peq {% if estatus != val %}sec{% endif %}" href="?estatus={{ val }}">{{ nom }}</a>{% endfor %}
+<a class="btn" href="{% url 'presupuesto_elegir' %}" style="margin-left:auto"><svg class="ic"><use href="#i-mas"/></svg>Nuevo presupuesto</a></div>
+<table><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">Total</th><th>Estatus</th><th></th></tr>
+{% for p in presupuestos %}<tr><td><a href="{{ p.get_absolute_url }}">{{ p.folio }}</a></td><td>{{ p.fecha|date:"d/m/Y" }}</td><td>{{ p.vehiculo.cliente }}</td>
+<td>{{ p.vehiculo }}</td><td class="num">${{ p.t.total|floatformat:2|intcomma }}</td>
+<td><span class="etq est-{{ p.estatus }}">{{ p.get_estatus_display }}</span>{% if p.vencido %} <span class="etq vence">Vencido</span>{% endif %}</td>
+<td><a href="{% url 'presupuesto_pdf' p.pk %}" target="_blank">PDF</a></td></tr>
+{% empty %}<tr><td colspan="7" class="suave">Aún no hay presupuestos. Usa el botón "+ Nuevo presupuesto".</td></tr>{% endfor %}</table>
+{% endblock %}

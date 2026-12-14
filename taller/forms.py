@@ -1,7 +1,8 @@
 from django import forms
 from django.forms import inlineformset_factory
 
-from .models import Cliente, Factura, OrdenServicio, Promocion, RenglonOrden, TipoServicio, Vehiculo
+from .models import (Cliente, Factura, OrdenServicio, Presupuesto, Promocion, RenglonOrden, RenglonPresupuesto,
+                     TipoServicio, Vehiculo)
 
 
 class ClienteForm(forms.ModelForm):
@@ -45,6 +46,28 @@ RenglonFormSet = inlineformset_factory(
     OrdenServicio, RenglonOrden,
     fields=["tipo", "descripcion", "numero_parte", "cantidad", "precio_unitario"],
     extra=3, can_delete=True,
+    widgets={"cantidad": forms.NumberInput(attrs={"step": "0.01", "style": "width:5em"}),
+             "precio_unitario": forms.NumberInput(attrs={"step": "0.01", "style": "width:7em"})},
+)
+
+
+class PresupuestoForm(forms.ModelForm):
+    class Meta:
+        model = Presupuesto
+        fields = ["fecha", "vigencia_dias", "kilometraje", "aplicar_descuento_recurrente", "queja_cliente",
+                  "trabajo_propuesto", "notas"]
+        widgets = {
+            "fecha": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "queja_cliente": forms.Textarea(attrs={"rows": 2}),
+            "trabajo_propuesto": forms.Textarea(attrs={"rows": 3}),
+            "notas": forms.Textarea(attrs={"rows": 2}),
+        }
+
+
+RenglonPresupuestoFormSet = inlineformset_factory(
+    Presupuesto, RenglonPresupuesto,
+    fields=["tipo", "descripcion", "numero_parte", "cantidad", "precio_unitario"],
+    extra=4, can_delete=True,
     widgets={"cantidad": forms.NumberInput(attrs={"step": "0.01", "style": "width:5em"}),
              "precio_unitario": forms.NumberInput(attrs={"step": "0.01", "style": "width:7em"})},
 )

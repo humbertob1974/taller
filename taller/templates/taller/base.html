@@ -70,6 +70,10 @@ h2{font-size:16px;margin:30px 0 12px;font-weight:600;display:flex;align-items:ce
 .etq.en_proceso,.etq.simulado,.etq.pendiente{background:var(--alerta-f);color:var(--alerta)}
 .etq.terminada,.etq.enviado,.etq.completado{background:var(--ok-f);color:var(--ok)}
 .etq.facturada,.etq.descartado{background:var(--gris-f);color:#475467}
+.etq.est-borrador,.etq.est-convertido{background:var(--gris-f);color:#475467}
+.etq.est-enviado{background:var(--alerta-f);color:var(--alerta)}
+.etq.est-aprobado{background:var(--ok-f);color:var(--ok)}
+.etq.est-rechazado{background:var(--error-f);color:var(--error)}
 .etq.cancelada,.etq.error,.etq.vence{background:var(--error-f);color:var(--error)}
 
 /* ---------- Tablas ---------- */
@@ -155,6 +159,7 @@ ul.check label{font-weight:500;display:inline;margin:0}
       <div class="grupo">Operación</div>
       <a href="{% url 'clientes' %}" class="{% if 'cliente' in u %}activo{% endif %}"><svg class="ic"><use href="#i-clientes"/></svg>Clientes</a>
       <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u %}activo{% endif %}"><svg class="ic"><use href="#i-auto"/></svg>Vehículos</a>
+      <a href="{% url 'presupuestos' %}" class="{% if 'presupuesto' in u %}activo{% endif %}"><svg class="ic"><use href="#i-presupuesto"/></svg>Presupuestos</a>
       <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}"><svg class="ic"><use href="#i-orden"/></svg>Órdenes de servicio</a>
       <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}"><svg class="ic"><use href="#i-factura"/></svg>Facturas</a>
       <div class="grupo">Clientes y marketing</div>

@@ -263,3 +263,101 @@ class EnvioFacturaTests(Base):
         pdf = self.client.get(enlace)
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         self.assertEqual(self.client.get("/invoice/00000000-0000-0000-0000-000000000000/").status_code, 404)
+
+
+class PresupuestoTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe", password="clave-segura-123")
+
+    def crear(self):
+        from .models import Presupuesto, RenglonPresupuesto
+        p = Presupuesto.objects.create(vehiculo=self.v, kilometraje=60000, queja_cliente="Brakes noise")
+        for tipo, cant, precio in [("parte", 1, "100"), ("mano_obra", 2, "150"), ("consumible", 1, "10")]:
+            RenglonPresupuesto.objects.create(presupuesto=p, tipo=tipo, descripcion="Front pads", cantidad=Decimal(cant),
+                                              precio_unitario=Decimal(precio))
+        return p
+
+    def test_totales_tax_solo_sobre_partes(self):
+        t = self.crear().calcular_totales()
+        self.assertEqual(t["base_gravable"], Decimal("110.00"))
+        self.assertEqual(t["impuesto"], Decimal("9.08"))
+        self.assertEqual(t["total"], Decimal("419.08"))
+
+    def test_pantallas_pdf_y_enlace_publico(self):
+        r = self.client.get(f"/vehiculos/{self.v.pk}/presupuesto/nuevo/")
+        from .models import Presupuesto
+        p = Presupuesto.objects.latest("pk")
+        self.assertRedirects(r, f"/presupuestos/{p.pk}/editar/")
+        datos = {"fecha": "2026-12-14", "vigencia_dias": "30", "kilometraje": "61000",
+                 "aplicar_descuento_recurrente": "on", "queja_cliente": "Oil leak", "trabajo_propuesto": "Replace gasket",
+                 "renglones-TOTAL_FORMS": "1", "renglones-INITIAL_FORMS": "0",
+                 "renglones-0-tipo": "parte", "renglones-0-descripcion": "Valve cover gasket",
+                 "renglones-0-cantidad": "1", "renglones-0-precio_unitario": "80"}
+        self.assertRedirects(self.client.post(f"/presupuestos/{p.pk}/editar/", datos), f"/presupuestos/{p.pk}/")
+        for url in ["/presupuestos/", "/presupuestos/?estatus=borrador", "/presupuestos/nuevo/",
+                    f"/presupuestos/{p.pk}/", f"/clientes/{self.cliente.pk}/", f"/vehiculos/{self.v.pk}/"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        pdf = self.client.get(f"/presupuestos/{p.pk}/pdf/")
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.client.logout()
+        self.assertTrue(self.client.get(f"/estimate/{p.token}/").content.startswith(b"%PDF"))
+        self.assertEqual(self.client.get("/estimate/00000000-0000-0000-0000-000000000000/").status_code, 404)
+
+    def test_aprobar_y_convertir_en_orden(self):
+        p = self.crear()
+        self.client.post(f"/presupuestos/{p.pk}/estatus/", {"estatus": "aprobado"})
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, "aprobado")
+        r = self.client.post(f"/presupuestos/{p.pk}/convertir/")
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, "convertido")
+        self.assertRedirects(r, f"/ordenes/{p.orden.pk}/editar/")
+        self.assertEqual(p.orden.renglones.count(), 3)
+        self.assertEqual(p.orden.queja_cliente, "Brakes noise")
+        self.assertEqual(p.orden.calcular_totales()["total"], Decimal("419.08"))
+        # Convertir otra vez no duplica la orden
+        self.client.post(f"/presupuestos/{p.pk}/convertir/")
+        self.assertEqual(OrdenServicio.objects.count(), 1)
+        self.assertRedirects(self.client.get(f"/presupuestos/{p.pk}/editar/"), f"/presupuestos/{p.pk}/")
+
+    def test_envio_por_emailjs_con_enlace(self):
+        import json
+        from unittest import mock
+        from django.test import override_settings
+        llamadas = []
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"OK"
+
+        def falso_urlopen(req, timeout=0):
+            llamadas.append(json.loads(req.data))
+            return Resp()
+
+        p = self.crear()
+        with override_settings(CORREO_CONFIGURADO=True, CORREO_ADJUNTA_ARCHIVOS=False,
+                               EMAIL_BACKEND="taller.emailjs.EmailJSBackend", EMAILJS_SERVICE_ID="svc",
+                               EMAILJS_TEMPLATE_ID="tpl", EMAILJS_PUBLIC_KEY="pub", EMAILJS_PRIVATE_KEY="priv",
+                               DEFAULT_FROM_EMAIL="22 ELEVEN <taller@gmail.com>"), \
+                mock.patch("taller.emailjs.urllib.request.urlopen", falso_urlopen):
+            r = self.client.post(f"/presupuestos/{p.pk}/enviar/", follow=True)
+        self.assertContains(r, "Presupuesto enviado")
+        prm = llamadas[0]["template_params"]
+        self.assertEqual(prm["to_email"], "ana@ejemplo.com")
+        self.assertIn(f"/estimate/{p.token}/", prm["message_html"])
+        self.assertIn("Estimate EST-", prm["subject"])
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, "enviado")
+        self.assertTrue(Mensaje.objects.filter(tipo="presupuesto", estatus="enviado").exists())
+
+    def test_sin_correo_configurado_no_finge(self):
+        from django.test import override_settings
+        p = self.crear()
+        with override_settings(CORREO_CONFIGURADO=False):
+            r = self.client.post(f"/presupuestos/{p.pk}/enviar/", follow=True)
+        self.assertContains(r, "NO se envió")
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, "borrador")

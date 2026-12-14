@@ -1,0 +1,29 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>{{ p.folio }} · {{ p.vehiculo }}</h1>
+<p class="suave">Cliente: <a href="{{ p.cliente.get_absolute_url }}">{{ p.cliente }}</a> · VIN {{ p.vehiculo.vin }}</p>
+<form method="post">{% csrf_token %}
+<div class="tarjeta">
+{{ form.non_field_errors }}
+<div class="dos"><div>
+<p>{{ form.fecha.label_tag }}{{ form.fecha }}{{ form.fecha.errors }}</p>
+<p>{{ form.vigencia_dias.label_tag }}{{ form.vigencia_dias }}{{ form.vigencia_dias.errors }}</p>
+<p>{{ form.kilometraje.label_tag }}{{ form.kilometraje }}{{ form.kilometraje.errors }}</p>
+<p>{{ form.aplicar_descuento_recurrente }} {{ form.aplicar_descuento_recurrente.label }}</p>
+</div><div>
+<p>{{ form.queja_cliente.label_tag }}{{ form.queja_cliente }}</p>
+<p>{{ form.trabajo_propuesto.label_tag }}{{ form.trabajo_propuesto }}<span class="helptext">{{ form.trabajo_propuesto.help_text }}</span></p>
+<p>{{ form.notas.label_tag }}{{ form.notas }}<span class="helptext">{{ form.notas.help_text }}</span></p>
+</div></div>
+</div>
+<h2>Partes, mano de obra y consumibles</h2>
+{{ formset.management_form }}{{ formset.non_form_errors }}
+<table><tr><th>Tipo</th><th>Descripción</th><th>No. parte</th><th>Cant./horas</th><th>Precio</th><th>Quitar</th></tr>
+{% for f in formset %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<td>{{ f.tipo }}</td><td>{{ f.descripcion }}{{ f.descripcion.errors }}</td><td>{{ f.numero_parte }}</td><td>{{ f.cantidad }}</td><td>{{ f.precio_unitario }}{{ f.precio_unitario.errors }}</td><td>{{ f.DELETE }}</td></tr>{% endfor %}
+</table>
+<p class="suave">¿Necesitas más renglones? Presiona "Guardar y agregar más renglones". El presupuesto sale en inglés: escribe las descripciones como quieras que las lea el cliente. El sales tax ({{ conf.tasa_sales_tax|floatformat:"-3" }}%) se calcula solo sobre partes y consumibles.</p>
+<div class="acciones"><button class="btn">Guardar</button><button class="btn sec" name="otro" value="1">Guardar y agregar más renglones</button>
+<a class="btn sec" href="{{ p.get_absolute_url }}">Ver presupuesto</a></div>
+</form>
+{% endblock %}

@@ -9,9 +9,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import mensajeria
-from .factura_pdf import generar_pdf
-from .forms import ClienteForm, OrdenForm, PagoForm, PromocionForm, RenglonFormSet, VehiculoForm
-from .models import Cliente, Factura, Mensaje, OrdenServicio, Promocion, Recordatorio, Vehiculo
+from .factura_pdf import generar_pdf, generar_pdf_presupuesto
+from .forms import (ClienteForm, OrdenForm, PagoForm, PresupuestoForm, PromocionForm, RenglonFormSet,
+                    RenglonPresupuestoFormSet, VehiculoForm)
+from .models import Cliente, Factura, Mensaje, OrdenServicio, Presupuesto, Promocion, Recordatorio, Vehiculo
 
 
 def factura_publica(request, token):
@@ -19,6 +20,14 @@ def factura_publica(request, token):
     f = get_object_or_404(Factura, token=token)
     resp = HttpResponse(generar_pdf(f), content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="Invoice-{f.folio}.pdf"'
+    return resp
+
+
+def presupuesto_publico(request, token):
+    """PDF del presupuesto para el cliente, sin login, por enlace con clave secreta."""
+    p = get_object_or_404(Presupuesto, token=token)
+    resp = HttpResponse(generar_pdf_presupuesto(p), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="Estimate-{p.folio}.pdf"'
     return resp
 
 
@@ -85,6 +94,7 @@ def cliente_detalle(request, pk):
         "cliente": cliente,
         "vehiculos": cliente.vehiculos.all(),
         "facturas": Factura.objects.filter(orden__vehiculo__cliente=cliente).select_related("orden__vehiculo"),
+        "presupuestos": Presupuesto.objects.filter(vehiculo__cliente=cliente).select_related("vehiculo")[:20],
         "mensajes": cliente.mensajes.all()[:20],
         "recurrente": cliente.es_recurrente(),
         "visitas": cliente.ordenes_facturadas_recientes(),
@@ -150,7 +160,8 @@ def orden_elegir_vehiculo(request):
         qs = qs.filter(Q(vin__icontains=q) | Q(placas__icontains=q) | Q(modelo__icontains=q) | Q(marca__icontains=q)
                        | Q(cliente__nombre__icontains=q) | Q(cliente__apellidos__icontains=q)
                        | Q(cliente__telefono__icontains=q))
-    return render(request, "taller/orden_elegir.html", {"vehiculos": qs.order_by("cliente__nombre")[:100], "q": q})
+    return render(request, "taller/orden_elegir.html", {"vehiculos": qs.order_by("cliente__nombre")[:100], "q": q,
+                                                        "modo": request.resolver_match.url_name})
 
 
 @login_required
@@ -199,6 +210,130 @@ def facturar_orden(request, orden):
 @require_POST
 def orden_facturar(request, pk):
     return facturar_orden(request, get_object_or_404(OrdenServicio, pk=pk))
+
+
+# ------------------------------------------------------------- Presupuestos
+@login_required
+def presupuestos(request):
+    estatus = request.GET.get("estatus", "")
+    qs = Presupuesto.objects.select_related("vehiculo__cliente").prefetch_related("renglones")
+    if estatus:
+        qs = qs.filter(estatus=estatus)
+    lista = list(qs[:300])
+    for p in lista:
+        p.t = p.calcular_totales()
+    return render(request, "taller/presupuestos.html", {"presupuestos": lista, "estatus": estatus,
+                                                        "opciones": Presupuesto.ESTATUS})
+
+
+@login_required
+def presupuesto_nuevo(request, vehiculo_pk):
+    v = get_object_or_404(Vehiculo, pk=vehiculo_pk)
+    p = Presupuesto.objects.create(vehiculo=v, kilometraje=v.kilometraje_estimado())
+    return redirect("presupuesto_editar", pk=p.pk)
+
+
+@login_required
+def presupuesto_editar(request, pk):
+    p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), pk=pk)
+    if not p.editable:
+        messages.warning(request, "Este presupuesto ya se convirtió en orden; ya no se puede editar.")
+        return redirect(p)
+    form = PresupuestoForm(request.POST or None, instance=p)
+    formset = RenglonPresupuestoFormSet(request.POST or None, instance=p)
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        form.save()
+        formset.save()
+        messages.success(request, "Presupuesto guardado.")
+        if "otro" in request.POST:
+            return redirect("presupuesto_editar", pk=p.pk)
+        return redirect(p)
+    return render(request, "taller/presupuesto_editar.html", {"p": p, "form": form, "formset": formset})
+
+
+@login_required
+def presupuesto_detalle(request, pk):
+    p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente", "orden"), pk=pk)
+    return render(request, "taller/presupuesto_detalle.html", {"p": p, "t": p.calcular_totales()})
+
+
+@login_required
+def presupuesto_pdf(request, pk):
+    p = get_object_or_404(Presupuesto, pk=pk)
+    resp = HttpResponse(generar_pdf_presupuesto(p), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="Estimate-{p.folio}.pdf"'
+    return resp
+
+
+@login_required
+@require_POST
+def presupuesto_estatus(request, pk):
+    p = get_object_or_404(Presupuesto, pk=pk)
+    nuevo = request.POST.get("estatus")
+    if p.editable and nuevo in (Presupuesto.APROBADO, Presupuesto.RECHAZADO, Presupuesto.BORRADOR):
+        p.estatus = nuevo
+        p.save(update_fields=["estatus"])
+        messages.success(request, f"Presupuesto marcado como {p.get_estatus_display().lower()}.")
+    return redirect(p)
+
+
+@login_required
+@require_POST
+def presupuesto_convertir(request, pk):
+    p = get_object_or_404(Presupuesto, pk=pk)
+    try:
+        orden = p.convertir_en_orden()
+    except ValidationError as e:
+        messages.error(request, e.messages[0])
+        return redirect(p)
+    messages.success(request, f"Se abrió la orden {orden.folio} con los renglones del presupuesto {p.folio}.")
+    return redirect("orden_editar", pk=orden.pk)
+
+
+@login_required
+@require_POST
+def presupuesto_enviar(request, pk):
+    from django.conf import settings
+
+    from .correo import construir
+    from .models import Configuracion
+
+    p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), pk=pk)
+    c, v = p.cliente, p.vehiculo
+    if not c.correo:
+        messages.error(request, "El cliente no tiene correo registrado. Agrégalo en su ficha o imprime el presupuesto.")
+        return redirect(p)
+    if not p.renglones.exists():
+        messages.error(request, "El presupuesto no tiene renglones; agrégalos antes de enviarlo.")
+        return redirect(p)
+    if not settings.CORREO_CONFIGURADO:
+        messages.error(request, "El presupuesto NO se envió: el correo del sistema todavía no está configurado. "
+                                "Ve a Configuración → Taller y facturación para ver cómo activarlo.")
+        return redirect(p)
+    t = p.calcular_totales()
+    enlace = request.build_absolute_uri(reverse("presupuesto_publico", args=[p.token]))
+    msg = construir(f"Estimate {p.folio} - {Configuracion.actual().nombre_taller}",
+                    f"Hi {c.nombre},\n\nHere is your estimate {p.folio} for your {v.anio} {v.marca} {v.modelo}: "
+                    f"${t['total']:,.2f} (valid until {p.valido_hasta:%m/%d/%Y}).\n\n"
+                    f"View or print it here:\n{enlace}\n\n"
+                    "Just reply to this email or give us a call to approve it or ask any questions.",
+                    [c.correo], idioma="en")
+    if settings.CORREO_ADJUNTA_ARCHIVOS:
+        msg.attach(f"Estimate-{p.folio}.pdf", generar_pdf_presupuesto(p), "application/pdf")
+    try:
+        msg.send()
+    except Exception as e:  # noqa: BLE001 - se muestra al usuario cualquier falla del proveedor
+        Mensaje.objects.create(cliente=c, canal="correo", tipo="presupuesto", destino=c.correo, asunto=msg.subject,
+                               cuerpo=msg.body, estatus="error", detalle=str(e)[:300])
+        messages.error(request, f"El presupuesto NO se envió. El servicio de correo respondió: {str(e)[:200]}")
+        return redirect(p)
+    Mensaje.objects.create(cliente=c, canal="correo", tipo="presupuesto", destino=c.correo, asunto=msg.subject,
+                           cuerpo=msg.body, estatus="enviado")
+    if p.estatus == Presupuesto.BORRADOR:
+        p.estatus = Presupuesto.ENVIADO
+        p.save(update_fields=["estatus"])
+    messages.success(request, f"Presupuesto enviado a {c.correo}.")
+    return redirect(p)
 
 
 # ----------------------------------------------------------------- Facturas
