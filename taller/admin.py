@@ -76,3 +76,18 @@ admin.site.register(Promocion)
 class MensajeAdmin(admin.ModelAdmin):
     list_display = ["creado", "cliente", "canal", "tipo", "estatus"]
     list_filter = ["canal", "tipo", "estatus"]
+
+
+from .models import Presupuesto, RenglonPresupuesto  # noqa: E402
+
+
+class RenglonPresupuestoInline(admin.TabularInline):
+    model = RenglonPresupuesto
+    extra = 0
+
+
+@admin.register(Presupuesto)
+class PresupuestoAdmin(admin.ModelAdmin):
+    list_display = ["folio", "fecha", "vehiculo", "estatus"]
+    list_filter = ["estatus"]
+    inlines = [RenglonPresupuestoInline]

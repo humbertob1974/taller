@@ -28,27 +28,24 @@ def dinero(v):
     return f"${v:,.2f}"
 
 
-def generar_pdf(factura):
-    conf = Configuracion.actual()
-    orden = factura.orden
-    v = orden.vehiculo
-    c = v.cliente
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=0.6 * inch, rightMargin=0.6 * inch,
-                            topMargin=0.6 * inch, bottomMargin=0.6 * inch,
-                            title=f"Invoice {factura.folio}")
+def _estilos():
     st = getSampleStyleSheet()
-    chico = st["Normal"].clone("chico", fontSize=9, leading=11)
-    nombre = st["Normal"].clone("nombre", fontSize=13, leading=15, spaceAfter=3)
-    elems = []
+    return st, st["Normal"].clone("chico", fontSize=9, leading=11), st["Normal"].clone("nombre", fontSize=13, leading=15, spaceAfter=3)
 
+
+def _documento(buf, titulo):
+    return SimpleDocTemplate(buf, pagesize=letter, leftMargin=0.6 * inch, rightMargin=0.6 * inch,
+                             topMargin=0.6 * inch, bottomMargin=0.6 * inch, title=titulo)
+
+
+def _encabezado(conf, cuadro_derecho, chico, nombre):
+    """Logo, datos del taller, cuadro con título/folio y la franja de colores de la marca."""
     logo = Image(str(LOGO), width=1.05 * inch, height=1.05 * inch * 910 / 1042) if LOGO.exists() else ""
     encabezado = [
         [logo, [Paragraph(f"<b>{e(conf.nombre_taller)}</b>", nombre),
                 Paragraph(f"{e(conf.direccion)}<br/>{e(conf.telefono)} {e(conf.correo)}<br/>"
                           + (f"Sales tax permit: {e(conf.permiso_sales_tax)}" if conf.permiso_sales_tax else ""), chico)],
-         Paragraph(f"<b><font size=15>INVOICE</font></b><br/>No. <b>{factura.folio}</b><br/>"
-                   f"Date: {factura.fecha:%m/%d/%Y}<br/>Work order: {orden.folio}", chico)],
+         Paragraph(cuadro_derecho, chico)],
     ]
     t = Table(encabezado, colWidths=[1.25 * inch, 3.05 * inch, 3.0 * inch])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
@@ -56,30 +53,26 @@ def generar_pdf(factura):
     franja.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), CELESTE), ("BACKGROUND", (1, 0), (1, 0), AZUL),
                                 ("BACKGROUND", (2, 0), (2, 0), ROJO), ("TOPPADDING", (0, 0), (-1, -1), 0),
                                 ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-    elems += [t, Spacer(1, 8), franja, Spacer(1, 12)]
+    return [t, Spacer(1, 8), franja, Spacer(1, 12)]
 
+
+def _cliente_vehiculo(conf, c, v, odometro, chico, titulo_cliente="Bill to"):
     datos = [
-        [Paragraph("<br/>".join(x for x in ["<b>Bill to</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
+        [Paragraph("<br/>".join(x for x in [f"<b>{titulo_cliente}</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
                                              e(f"{c.telefono} {c.correo}".strip())] if x), chico),
          Paragraph(f"<b>Vehicle</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: {v.vin}<br/>"
-                   f"Plate: {v.placas or '—'}<br/>Odometer: {orden.kilometraje_entrada:,} {conf.unidad_distancia}",
+                   f"Plate: {v.placas or '—'}<br/>Odometer: {odometro:,} {conf.unidad_distancia}",
                    chico)],
     ]
     t = Table(datos, colWidths=[3.65 * inch, 3.65 * inch])
     t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.grey),
                            ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    elems += [t, Spacer(1, 10)]
+    return [t, Spacer(1, 10)]
 
-    if orden.queja_cliente or orden.trabajo_realizado:
-        texto = ""
-        if orden.queja_cliente:
-            texto += f"<b>Customer concern:</b> {e(orden.queja_cliente)}<br/>"
-        if orden.trabajo_realizado:
-            texto += f"<b>Work performed:</b> {e(orden.trabajo_realizado)}"
-        elems += [Paragraph(texto, chico), Spacer(1, 8)]
 
+def _renglones(renglones, chico):
     filas = [["Type", "Description", "Part #", "Qty/Hrs", "Price", "Amount"]]
-    for r in orden.renglones.all():
+    for r in renglones:
         filas.append([TIPO_CORTO[r.tipo], Paragraph(e(r.descripcion), chico), r.numero_parte,
                       f"{r.cantidad:g}", dinero(r.precio_unitario), dinero(r.importe)])
     t = Table(filas, colWidths=[1.0 * inch, 2.9 * inch, 1.0 * inch, 0.6 * inch, 0.9 * inch, 0.9 * inch], repeatRows=1)
@@ -91,7 +84,30 @@ def generar_pdf(factura):
         ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
-    elems += [t, Spacer(1, 10)]
+    return [t, Spacer(1, 10)]
+
+
+def generar_pdf(factura):
+    conf = Configuracion.actual()
+    orden = factura.orden
+    v = orden.vehiculo
+    c = v.cliente
+    buf = BytesIO()
+    doc = _documento(buf, f"Invoice {factura.folio}")
+    st, chico, nombre = _estilos()
+    elems = _encabezado(conf, f"<b><font size=15>INVOICE</font></b><br/>No. <b>{factura.folio}</b><br/>"
+                              f"Date: {factura.fecha:%m/%d/%Y}<br/>Work order: {orden.folio}", chico, nombre)
+    elems += _cliente_vehiculo(conf, c, v, orden.kilometraje_entrada, chico)
+
+    if orden.queja_cliente or orden.trabajo_realizado:
+        texto = ""
+        if orden.queja_cliente:
+            texto += f"<b>Customer concern:</b> {e(orden.queja_cliente)}<br/>"
+        if orden.trabajo_realizado:
+            texto += f"<b>Work performed:</b> {e(orden.trabajo_realizado)}"
+        elems += [Paragraph(texto, chico), Spacer(1, 8)]
+
+    elems += _renglones(orden.renglones.all(), chico)
 
     tot = [["Parts", dinero(factura.subtotal_partes)],
            ["Labor", dinero(factura.subtotal_mano_obra)],
@@ -145,4 +161,54 @@ def generar_pdf(factura):
         canvas.restoreState()
 
     doc.build(elems, onFirstPage=sello, onLaterPages=sello)
+    return buf.getvalue()
+
+
+def generar_pdf_presupuesto(p):
+    """Presupuesto (estimate) en inglés con el mismo diseño de la factura."""
+    conf = Configuracion.actual()
+    v = p.vehiculo
+    c = v.cliente
+    t = p.calcular_totales()
+    buf = BytesIO()
+    doc = _documento(buf, f"Estimate {p.folio}")
+    st, chico, nombre = _estilos()
+    elems = _encabezado(conf, f"<b><font size=15>ESTIMATE</font></b><br/>No. <b>{p.folio}</b><br/>"
+                              f"Date: {p.fecha:%m/%d/%Y}<br/>Valid until: {p.valido_hasta:%m/%d/%Y}", chico, nombre)
+    elems += _cliente_vehiculo(conf, c, v, p.kilometraje, chico, titulo_cliente="Prepared for")
+
+    if p.queja_cliente or p.trabajo_propuesto:
+        texto = ""
+        if p.queja_cliente:
+            texto += f"<b>Customer request:</b> {e(p.queja_cliente)}<br/>"
+        if p.trabajo_propuesto:
+            texto += f"<b>Recommended work:</b> {e(p.trabajo_propuesto)}"
+        elems += [Paragraph(texto, chico), Spacer(1, 8)]
+
+    elems += _renglones(p.renglones.all(), chico)
+
+    tot = [["Parts", dinero(t["partes"])], ["Labor", dinero(t["mano_obra"])],
+           ["Shop supplies", dinero(t["consumibles"])]]
+    if t["descuento"]:
+        tot.append(["Loyal customer discount", f"-{dinero(t['descuento'])}"])
+    tot.append([f"Sales tax {t['tasa']:g}% on {dinero(t['base_gravable'])}", dinero(t["impuesto"])])
+    tot.append(["ESTIMATED TOTAL", dinero(t["total"])])
+    tabla = Table(tot, colWidths=[2.6 * inch, 1.2 * inch], hAlign="RIGHT")
+    tabla.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                               ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (0, -1), (-1, -1), 11),
+                               ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black)]))
+    elems += [tabla, Spacer(1, 10)]
+    if not conf.gravar_mano_obra:
+        elems.append(Paragraph("Repair labor is separately stated and is not subject to Texas sales tax.", chico))
+    elems += [Spacer(1, 6), Paragraph(
+        f"This is an estimate, not an invoice. Prices are valid until {p.valido_hasta:%m/%d/%Y}. "
+        "Additional parts or labor found during the repair will be quoted and approved by you before any work is done.",
+        chico)]
+    if conf.comision_tarjeta_pct:
+        elems.append(Paragraph(f"Payments by credit card include a {pct(conf.comision_tarjeta_pct)}% processing fee.", chico))
+    elems += [Spacer(1, 26), Paragraph("Customer approval: ______________________________ &nbsp;&nbsp; "
+                                       "Date: ______________", chico)]
+    if conf.terminos_factura:
+        elems += [Spacer(1, 12), Paragraph(e(conf.terminos_factura), chico)]
+    doc.build(elems)
     return buf.getvalue()

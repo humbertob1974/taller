@@ -227,6 +227,37 @@ class TipoServicio(models.Model):
         return self.nombre
 
 
+def calcular_totales(renglones, cliente, aplicar_descuento=True):
+    """Desglose de partes, mano de obra, descuento recurrente y sales tax (órdenes y presupuestos)."""
+    conf = Configuracion.actual()
+    subt = {"parte": Decimal("0"), "mano_obra": Decimal("0"), "consumible": Decimal("0")}
+    for r in renglones:
+        subt[r.tipo] += r.importe
+    descuento = Decimal("0")
+    recurrente = cliente.es_recurrente()
+    if aplicar_descuento and recurrente and conf.descuento_recurrente_pct:
+        descuento = redondear(subt["mano_obra"] * conf.descuento_recurrente_pct / 100)
+    base = subt["parte"] + subt["consumible"]
+    if conf.gravar_mano_obra:
+        base += subt["mano_obra"] - descuento
+    impuesto = redondear(base * conf.tasa_sales_tax / 100)
+    subtotal = sum(subt.values())
+    total = subtotal - descuento + impuesto
+    return {
+        "partes": redondear(subt["parte"]),
+        "mano_obra": redondear(subt["mano_obra"]),
+        "consumibles": redondear(subt["consumible"]),
+        "subtotal": redondear(subtotal),
+        "descuento": descuento,
+        "descuento_pct": conf.descuento_recurrente_pct if descuento else Decimal("0"),
+        "base_gravable": redondear(base),
+        "tasa": conf.tasa_sales_tax,
+        "impuesto": impuesto,
+        "total": redondear(total),
+        "recurrente": recurrente,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Órdenes de servicio
 # ---------------------------------------------------------------------------
@@ -278,33 +309,7 @@ class OrdenServicio(models.Model):
 
     def calcular_totales(self):
         """Devuelve el desglose de la orden según las reglas de impuesto de la configuración."""
-        conf = Configuracion.actual()
-        subt = {"parte": Decimal("0"), "mano_obra": Decimal("0"), "consumible": Decimal("0")}
-        for r in self.renglones.all():
-            subt[r.tipo] += r.importe
-        descuento = Decimal("0")
-        recurrente = self.cliente.es_recurrente()
-        if self.aplicar_descuento_recurrente and recurrente and conf.descuento_recurrente_pct:
-            descuento = redondear(subt["mano_obra"] * conf.descuento_recurrente_pct / 100)
-        base = subt["parte"] + subt["consumible"]
-        if conf.gravar_mano_obra:
-            base += subt["mano_obra"] - descuento
-        impuesto = redondear(base * conf.tasa_sales_tax / 100)
-        subtotal = sum(subt.values())
-        total = subtotal - descuento + impuesto
-        return {
-            "partes": redondear(subt["parte"]),
-            "mano_obra": redondear(subt["mano_obra"]),
-            "consumibles": redondear(subt["consumible"]),
-            "subtotal": redondear(subtotal),
-            "descuento": descuento,
-            "descuento_pct": conf.descuento_recurrente_pct if descuento else Decimal("0"),
-            "base_gravable": redondear(base),
-            "tasa": conf.tasa_sales_tax,
-            "impuesto": impuesto,
-            "total": redondear(total),
-            "recurrente": recurrente,
-        }
+        return calcular_totales(self.renglones.all(), self.cliente, self.aplicar_descuento_recurrente)
 
     @transaction.atomic
     def facturar(self):
@@ -357,6 +362,109 @@ class RenglonOrden(models.Model):
         ordering = ["pk"]
         verbose_name = "renglón"
         verbose_name_plural = "renglones"
+
+    def __str__(self):
+        return self.descripcion
+
+    @property
+    def importe(self):
+        return redondear((self.cantidad or 0) * (self.precio_unitario or 0))
+
+
+# ---------------------------------------------------------------------------
+# Presupuestos (estimates) para el cliente
+# ---------------------------------------------------------------------------
+class Presupuesto(models.Model):
+    BORRADOR, ENVIADO, APROBADO, RECHAZADO, CONVERTIDO = "borrador", "enviado", "aprobado", "rechazado", "convertido"
+    ESTATUS = [
+        (BORRADOR, "Borrador"),
+        (ENVIADO, "Enviado al cliente"),
+        (APROBADO, "Aprobado"),
+        (RECHAZADO, "Rechazado"),
+        (CONVERTIDO, "Convertido en orden"),
+    ]
+    vehiculo = models.ForeignKey(Vehiculo, on_delete=models.PROTECT, related_name="presupuestos")
+    fecha = models.DateField(default=timezone.localdate)
+    vigencia_dias = models.PositiveSmallIntegerField("Válido por (días)", default=30)
+    kilometraje = models.PositiveIntegerField("Odómetro", default=0)
+    queja_cliente = models.TextField("Motivo / lo que pide el cliente", blank=True)
+    trabajo_propuesto = models.TextField("Trabajo propuesto", blank=True,
+                                         help_text="Aparece en el presupuesto en inglés; escríbelo como lo leerá el cliente.")
+    notas = models.TextField("Notas internas", blank=True, help_text="No aparecen en el presupuesto del cliente.")
+    estatus = models.CharField(max_length=12, choices=ESTATUS, default=BORRADOR)
+    aplicar_descuento_recurrente = models.BooleanField(default=True)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
+                             help_text="Clave secreta del enlace público para que el cliente vea su presupuesto.")
+    orden = models.OneToOneField(OrdenServicio, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="presupuesto")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"Presupuesto {self.folio}"
+
+    @property
+    def folio(self):
+        return f"EST-{self.pk:05d}" if self.pk else "EST-nuevo"
+
+    @property
+    def cliente(self):
+        return self.vehiculo.cliente
+
+    @property
+    def valido_hasta(self):
+        return self.fecha + timedelta(days=self.vigencia_dias)
+
+    @property
+    def vencido(self):
+        return self.estatus in (self.BORRADOR, self.ENVIADO) and timezone.localdate() > self.valido_hasta
+
+    @property
+    def editable(self):
+        return self.estatus != self.CONVERTIDO
+
+    def get_absolute_url(self):
+        return reverse("presupuesto_detalle", args=[self.pk])
+
+    def calcular_totales(self):
+        return calcular_totales(self.renglones.all(), self.cliente, self.aplicar_descuento_recurrente)
+
+    @transaction.atomic
+    def convertir_en_orden(self):
+        """Crea una orden de servicio con los mismos renglones. Si ya se convirtió, devuelve esa orden."""
+        if self.orden_id:
+            return self.orden
+        if not self.renglones.exists():
+            raise ValidationError("El presupuesto no tiene renglones.")
+        orden = OrdenServicio.objects.create(
+            vehiculo=self.vehiculo, kilometraje_entrada=self.kilometraje or self.vehiculo.kilometraje_estimado(),
+            queja_cliente=self.queja_cliente, diagnostico=self.trabajo_propuesto,
+            aplicar_descuento_recurrente=self.aplicar_descuento_recurrente)
+        RenglonOrden.objects.bulk_create([
+            RenglonOrden(orden=orden, tipo=r.tipo, descripcion=r.descripcion, numero_parte=r.numero_parte,
+                         cantidad=r.cantidad, precio_unitario=r.precio_unitario)
+            for r in self.renglones.all()])
+        self.orden = orden
+        self.estatus = self.CONVERTIDO
+        self.save(update_fields=["orden", "estatus"])
+        return orden
+
+
+class RenglonPresupuesto(models.Model):
+    presupuesto = models.ForeignKey(Presupuesto, on_delete=models.CASCADE, related_name="renglones")
+    tipo = models.CharField(max_length=12, choices=RenglonOrden.TIPOS, default="parte")
+    descripcion = models.CharField("Descripción", max_length=200)
+    numero_parte = models.CharField("No. de parte", max_length=40, blank=True)
+    cantidad = models.DecimalField(max_digits=8, decimal_places=2, default=1,
+                                   help_text="Para mano de obra: horas")
+    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "renglón de presupuesto"
+        verbose_name_plural = "renglones de presupuesto"
 
     def __str__(self):
         return self.descripcion
@@ -498,7 +606,8 @@ class Promocion(models.Model):
 
 class Mensaje(models.Model):
     CANALES = [("correo", "Correo"), ("sms", "SMS"), ("whatsapp", "WhatsApp")]
-    TIPOS = [("recordatorio", "Recordatorio"), ("promocion", "Promoción"), ("factura", "Factura"), ("otro", "Otro")]
+    TIPOS = [("recordatorio", "Recordatorio"), ("promocion", "Promoción"), ("factura", "Factura"),
+             ("presupuesto", "Presupuesto"), ("otro", "Otro")]
     ESTATUS = [("enviado", "Enviado"), ("simulado", "Simulado (sin proveedor)"), ("error", "Error")]
     cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="mensajes")
     canal = models.CharField(max_length=10, choices=CANALES)
