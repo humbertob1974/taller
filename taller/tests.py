@@ -451,7 +451,7 @@ class RespuestaClienteTests(Base):
         with override_settings(CORREO_CONFIGURADO=True, DEFAULT_FROM_EMAIL="Taller <taller@gmail.com>"), \
                 mock.patch("django.core.mail.EmailMessage.send", lambda m, *a, **k: enviados.append(m) or 1):
             r = self.client.post(url + "respond/", {"accion": "aprobado", "nombre": "Ana", "comentario": "Go ahead"})
-            self.assertRedirects(r, url + "?gracias=aprobado#respond", fetch_redirect_response=False)
+            self.assertRedirects(r, url + "?gracias=aprobado&lang=en#respond", fetch_redirect_response=False)
             self.client.post(url + "respond/", {"accion": "comentario", "comentario": ""})  # vacío: se ignora
             self.client.post(url + "respond/", {"accion": "comentario", "comentario": "Can you do it Friday?"})
         p.refresh_from_db()
@@ -479,3 +479,23 @@ class RespuestaClienteTests(Base):
         self.assertNotContains(self.client.get(url), "Approve estimate")
         self.assertEqual(self.client.post(f"/estimate/00000000-0000-0000-0000-000000000000/respond/",
                                           {"accion": "aprobado"}).status_code, 404)
+
+
+class IdiomaClienteTests(Base):
+    crear = PresupuestoTests.crear
+
+    def test_boton_espanol_y_se_recuerda(self):
+        p = self.crear()
+        url = f"/estimate/{p.token}/"
+        en = self.client.get(url)
+        self.assertContains(en, "Approve estimate")
+        self.assertContains(en, "?lang=es")
+        es = self.client.get(url + "?lang=es")
+        self.assertContains(es, "Aprobar presupuesto")
+        self.assertContains(es, "Partes y mano de obra")
+        self.assertContains(es, "?lang=en")
+        self.assertContains(self.client.get(url), "Aprobar presupuesto")  # cookie recuerda el idioma
+        r = self.client.post(url + "respond/", {"accion": "comentario", "comentario": "¿Lo tienen el viernes?", "lang": "es"})
+        self.assertRedirects(r, url + "?gracias=comentario&lang=es#respond", fetch_redirect_response=False)
+        self.assertContains(self.client.get(url + "?gracias=comentario&lang=es"), "Recibimos su mensaje")
+        self.assertContains(self.client.get(url + "?lang=en"), "Approve estimate")

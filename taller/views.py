@@ -28,10 +28,21 @@ def presupuesto_publico(request, token):
     """Página del presupuesto para el cliente (en inglés), sin login, por enlace con clave secreta.
     Muestra los renglones, el total y las fotos del vehículo; tiene botón para descargar el PDF."""
     p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), token=token)
+    from .textos_cliente import textos
+
+    idioma = request.GET.get("lang") or request.COOKIES.get("idioma_cliente") or "en"
+    tx = dict(textos(idioma))
     fotos = p.fotos.defer("imagen", "miniatura")
-    return render(request, "taller/presupuesto_publico.html", {
-        "p": p, "t": p.calcular_totales(), "fotos": fotos, "respuestas": p.respuestas.all(),
+    t = p.calcular_totales()
+    total = f"${t['total']:,.2f}"
+    tx["confirm_approve"] = tx["confirm_approve"].format(folio=p.folio, total=total)
+    tx["confirm_decline"] = tx["confirm_decline"].format(folio=p.folio)
+    resp = render(request, "taller/presupuesto_publico.html", {
+        "p": p, "t": t, "fotos": fotos, "respuestas": p.respuestas.all(), "tx": tx,
         "gracias": request.GET.get("gracias", "")})
+    if request.GET.get("lang") in ("en", "es"):
+        resp.set_cookie("idioma_cliente", tx["lang"], max_age=365 * 86400, samesite="Lax")
+    return resp
 
 
 @require_POST
@@ -58,7 +69,8 @@ def presupuesto_publico_responder(request, token):
         p.estatus = accion
         p.save(update_fields=["estatus"])
     _avisar_taller(request, p, r)
-    return redirect(f"{url}?gracias={accion}#respond")
+    idioma = "es" if request.POST.get("lang") == "es" else "en"
+    return redirect(f"{url}?gracias={accion}&lang={idioma}#respond")
 
 
 def _avisar_taller(request, p, r):
