@@ -124,6 +124,28 @@ ul.check label{font-weight:500;display:inline;margin:0}
 .acceso .forma{display:grid;place-items:center;padding:32px}
 .acceso .forma .tarjeta{width:100%;max-width:400px;padding:32px}
 
+/* ---------- Fotos del presupuesto ---------- */
+.subir-fotos{display:grid;gap:14px}.subir-fotos.ocupado .botones-foto{opacity:.5;pointer-events:none}
+.botones-foto{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.boton-foto{display:flex!important;align-items:center;gap:14px;margin:0!important;padding:18px;border:1.5px dashed #b2c3e6;border-radius:14px;background:#f8faff;cursor:pointer;transition:background .15s,border-color .15s}
+.boton-foto:hover{background:var(--azul-claro);border-color:var(--azul)}
+.boton-foto svg.ic{width:30px;height:30px;color:var(--azul)}
+.boton-foto b{display:block;font-size:15px;color:var(--texto)}.boton-foto small{color:var(--suave);font-weight:500}
+.boton-foto.principal{background:var(--azul);border:1.5px solid var(--azul)}.boton-foto.principal svg.ic,.boton-foto.principal b,.boton-foto.principal small{color:#fff}
+.boton-foto.principal:hover{background:var(--azul-osc)}
+.nota-subida{margin:0!important}
+.progreso{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--azul)}
+.barra-prog{flex:1;height:8px;border-radius:99px;background:var(--azul-claro);overflow:hidden}.barra-prog i{display:block;height:100%;width:0;background:var(--azul);transition:width .2s}
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-bottom:24px}
+.foto{position:relative;background:var(--panel);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);overflow:hidden}
+.foto img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#eef0f4}
+.foto .form-nota{padding:10px 12px 12px}.foto textarea{font-size:13.5px;resize:vertical}
+.fila-nota{display:flex;align-items:center;gap:10px;margin-top:8px}.ok-nota{color:var(--ok);font-weight:600;font-size:13px}
+.borrar-foto{position:absolute;top:8px;right:8px;margin:0}
+.borrar-foto button{width:32px;height:32px;border-radius:50%;border:0;background:rgba(10,10,12,.65);color:#fff;font-size:14px;cursor:pointer;backdrop-filter:blur(4px)}
+.borrar-foto button:hover{background:var(--error)}
+@media (max-width:560px){.botones-foto{grid-template-columns:1fr}.galeria{grid-template-columns:1fr 1fr;gap:10px}.foto .form-nota{padding:8px}}
+
 /* ---------- Celular y tablet ---------- */
 #menu-toggle{display:none}
 @media (max-width:960px){

@@ -302,7 +302,9 @@ class PresupuestoTests(Base):
         pdf = self.client.get(f"/presupuestos/{p.pk}/pdf/")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
         self.client.logout()
-        self.assertTrue(self.client.get(f"/estimate/{p.token}/").content.startswith(b"%PDF"))
+        pagina = self.client.get(f"/estimate/{p.token}/")
+        self.assertContains(pagina, "Estimate " + p.folio)
+        self.assertTrue(self.client.get(f"/estimate/{p.token}/pdf/").content.startswith(b"%PDF"))
         self.assertEqual(self.client.get("/estimate/00000000-0000-0000-0000-000000000000/").status_code, 404)
 
     def test_aprobar_y_convertir_en_orden(self):
@@ -361,3 +363,73 @@ class PresupuestoTests(Base):
         self.assertContains(r, "NO se envió")
         p.refresh_from_db()
         self.assertEqual(p.estatus, "borrador")
+
+
+def _imagen(fmt="JPEG", tam=(3000, 2000), modo="RGB"):
+    from io import BytesIO
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+    buf = BytesIO()
+    Image.new(modo, tam, (200, 30, 30) if modo == "RGB" else (200, 30, 30, 128)).save(buf, fmt)
+    return SimpleUploadedFile(f"foto.{fmt.lower()}", buf.getvalue(), content_type=f"image/{fmt.lower()}")
+
+
+class FotosPresupuestoTests(Base):
+    crear = PresupuestoTests.crear
+
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe", password="clave-segura-123")
+
+    def test_subir_ver_nota_pdf_y_publico(self):
+        from .models import FotoPresupuesto
+        p = self.crear()
+        r = self.client.post(f"/presupuestos/{p.pk}/fotos/", {"fotos": [_imagen(), _imagen("PNG", (800, 1200), "RGBA")],
+                                                              "nota": "Brake pads worn"})
+        self.assertRedirects(r, f"/presupuestos/{p.pk}/#fotos", fetch_redirect_response=False)
+        fotos = list(p.fotos.all())
+        self.assertEqual(len(fotos), 2)
+        self.assertEqual(max(fotos[0].ancho, fotos[0].alto), 1600)  # se redujo
+        self.assertTrue(bytes(fotos[1].imagen).startswith(b"\xff\xd8"))  # PNG convertido a JPEG
+        self.assertEqual(fotos[0].nota, "Brake pads worn")
+        # Subida con JavaScript (JSON) y archivo inválido
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        r = self.client.post(f"/presupuestos/{p.pk}/fotos/", {"fotos": SimpleUploadedFile("x.jpg", b"no soy foto")},
+                             headers={"X-Requested-With": "fetch"})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(r.json()["ok"])
+        # Nota y pantallas internas
+        self.client.post(f"/presupuestos/fotos/{fotos[1].pk}/nota/", {"nota": "Oil leak at gasket"})
+        self.assertEqual(FotoPresupuesto.objects.get(pk=fotos[1].pk).nota, "Oil leak at gasket")
+        self.assertContains(self.client.get(f"/presupuestos/{p.pk}/"), "Oil leak at gasket")
+        self.assertEqual(self.client.get(f"/presupuestos/fotos/{fotos[0].pk}/mini/")["Content-Type"], "image/jpeg")
+        pdf = self.client.get(f"/presupuestos/{p.pk}/pdf/").content
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertIn(b"/Subtype /Image", pdf)
+        # El cliente ve las fotos sin login, solo con el token correcto
+        self.client.logout()
+        pagina = self.client.get(f"/estimate/{p.token}/")
+        self.assertContains(pagina, "Oil leak at gasket")
+        self.assertContains(pagina, f"/estimate/{p.token}/photo/{fotos[0].pk}/thumb/")
+        self.assertEqual(self.client.get(f"/estimate/{p.token}/photo/{fotos[0].pk}/")["Content-Type"], "image/jpeg")
+        otro = self.crear()
+        self.assertEqual(self.client.get(f"/estimate/{otro.token}/photo/{fotos[0].pk}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/presupuestos/fotos/{fotos[0].pk}/").status_code, 302)  # requiere login
+        # Borrar
+        self.client.login(username="jefe", password="clave-segura-123")
+        self.client.post(f"/presupuestos/fotos/{fotos[0].pk}/borrar/")
+        self.assertEqual(p.fotos.count(), 1)
+
+    def test_correo_menciona_fotos(self):
+        from unittest import mock
+        from django.test import override_settings
+        p = self.crear()
+        self.client.post(f"/presupuestos/{p.pk}/fotos/", {"fotos": _imagen()})
+        enviados = []
+        with override_settings(CORREO_CONFIGURADO=True), \
+                mock.patch("django.core.mail.EmailMessage.send", lambda m, *a, **k: enviados.append(m) or 1):
+            self.client.post(f"/presupuestos/{p.pk}/enviar/")
+        self.assertEqual(len(enviados), 1)
+        self.assertIn("1 photo of your vehicle", enviados[0].body)
+        self.assertIn(f"/estimate/{p.token}/", enviados[0].body)

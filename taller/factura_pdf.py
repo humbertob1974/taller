@@ -210,5 +210,28 @@ def generar_pdf_presupuesto(p):
                                        "Date: ______________", chico)]
     if conf.terminos_factura:
         elems += [Spacer(1, 12), Paragraph(e(conf.terminos_factura), chico)]
+    elems += _fotos_pdf(p, st, chico)
     doc.build(elems)
     return buf.getvalue()
+
+
+def _fotos_pdf(p, st, chico):
+    """Página(s) con las fotos del vehículo, dos por renglón, con la nota de cada una."""
+    from reportlab.platypus import KeepTogether, PageBreak
+
+    fotos = list(p.fotos.defer("miniatura"))
+    if not fotos:
+        return []
+    ancho_celda = 3.55 * inch
+    celdas = []
+    for f in fotos:
+        k = min(ancho_celda / max(f.ancho, 1), 2.7 * inch / max(f.alto, 1))
+        img = Image(BytesIO(bytes(f.imagen)), width=f.ancho * k, height=f.alto * k)
+        celdas.append([img, Paragraph(e(f.nota), chico)] if f.nota else [img])
+    filas = [celdas[i:i + 2] + ([""] if len(celdas[i:i + 2]) == 1 else []) for i in range(0, len(celdas), 2)]
+    tabla = Table(filas, colWidths=[ancho_celda + 0.1 * inch] * 2)
+    tabla.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 12)]))
+    titulo = st["Heading2"].clone("fotos", textColor=AZUL)
+    return [PageBreak(), KeepTogether([Paragraph(f"Vehicle photos · {p.folio}", titulo), Spacer(1, 4)]), tabla]
+
