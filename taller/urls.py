@@ -7,6 +7,7 @@ urlpatterns = [
     path("privacy-policy/", views.privacidad, name="privacidad"),
     path("invoice/<uuid:token>/", views.factura_publica, name="factura_publica"),
     path("estimate/<uuid:token>/", views.presupuesto_publico, name="presupuesto_publico"),
+    path("estimate/<uuid:token>/respond/", views.presupuesto_publico_responder, name="presupuesto_publico_responder"),
     path("estimate/<uuid:token>/pdf/", views.presupuesto_publico_pdf, name="presupuesto_publico_pdf"),
     path("estimate/<uuid:token>/photo/<int:foto_pk>/", views.presupuesto_publico_foto, name="presupuesto_publico_foto"),
     path("estimate/<uuid:token>/photo/<int:foto_pk>/thumb/", views.presupuesto_publico_foto, {"tamano": "mini"},

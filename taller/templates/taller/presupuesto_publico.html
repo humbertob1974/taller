@@ -42,6 +42,18 @@ tr.sub td{border:0;padding:4px 6px;color:var(--suave)}tr.tot td{border-top:2px s
 .visor .cerrar{position:absolute;top:14px;right:16px;background:rgba(255,255,255,.15);color:#fff;border:0;width:44px;height:44px;border-radius:50%;font-size:20px;cursor:pointer}
 .visor .flecha{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);color:#fff;border:0;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer}
 .visor .ant{left:12px}.visor .sig{right:12px}
+.btn.verde{background:#079455}.btn.verde:hover{background:#067647}
+.btn.rojo{background:#fff;color:#b42318;border:1px solid #fda29b}.btn.rojo:hover{background:#fef3f2}
+button.btn{font:inherit;font-weight:600;border:0;cursor:pointer}button.btn.sec,button.btn.rojo{border:1px solid #d0d5dd}button.btn.rojo{border-color:#fda29b}
+.estado{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px}
+.estado.aprobado{background:#ecfdf3;color:#067647}.estado.rechazado{background:#fef3f2;color:#b42318}.estado.convertido{background:#e8eefb;color:#0035a3}
+.aviso-ok{padding:14px 16px;border-radius:12px;margin-bottom:16px;font-weight:600}
+.aviso-ok.aprobado,.aviso-ok.comentario{background:#ecfdf3;color:#067647;border:1px solid #abefc6}.aviso-ok.rechazado{background:#fef3f2;color:#b42318;border:1px solid #fecdca}
+label{display:block;font-weight:600;font-size:13.5px;margin:0 0 6px;color:#344054}
+input[type=text],textarea{width:100%;padding:11px 13px;border:1px solid #d0d5dd;border-radius:12px;font:inherit;margin-bottom:14px}
+input:focus,textarea:focus{outline:0;border-color:#84adff;box-shadow:0 0 0 4px rgba(0,53,163,.12)}
+.historial{list-style:none;padding:0;margin:18px 0 0;border-top:1px solid var(--borde)}
+.historial li{padding:12px 0;border-bottom:1px solid #eef0f4;font-size:14.5px}.historial small{color:var(--suave)}
 footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
 @media(max-width:560px){.envoltura{padding:14px 10px 40px}.tarjeta{padding:18px 16px}.galeria{grid-template-columns:1fr}h1{font-size:21px}.total-grande .monto{font-size:28px}}
 </style></head><body>
@@ -60,8 +72,10 @@ footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
     <div><small>Estimated total</small><div class="monto">${{ t.total|floatformat:2|intcomma }}</div></div>
     <div class="suave">Valid until {{ p.valido_hasta|date:"m/d/Y" }}</div>
   </div>
+  {% if p.estatus == "aprobado" %}<p style="margin:14px 0 0"><span class="estado aprobado">✓ Approved</span></p>{% elif p.estatus == "rechazado" %}<p style="margin:14px 0 0"><span class="estado rechazado">Declined</span></p>{% elif p.estatus == "convertido" %}<p style="margin:14px 0 0"><span class="estado convertido">Work order opened</span></p>{% endif %}
   <div class="acciones">
-    <a class="btn" href="{% url 'presupuesto_publico_pdf' p.token %}" target="_blank">Download / print PDF</a>
+    {% if p.editable and p.estatus != "aprobado" %}<a class="btn verde" href="#respond">Approve or decline</a>{% endif %}
+    <a class="btn{% if p.editable and p.estatus != 'aprobado' %} sec{% endif %}" href="{% url 'presupuesto_publico_pdf' p.token %}" target="_blank">Download / print PDF</a>
     {% if conf.telefono %}<a class="btn sec" href="tel:{{ conf.telefono }}">Call {{ conf.telefono }}</a>{% endif %}
     {% if conf.correo %}<a class="btn sec" href="mailto:{{ conf.correo }}?subject=Estimate%20{{ p.folio }}">Email us</a>{% endif %}
   </div>
@@ -99,8 +113,44 @@ footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
     <tr class="sub"><td colspan="2" class="num">Sales tax {{ t.tasa|floatformat:"-3" }}%</td><td class="num">${{ t.impuesto|floatformat:2|intcomma }}</td></tr>
     <tr class="tot"><td colspan="2" class="num">Estimated total</td><td class="num">${{ t.total|floatformat:2|intcomma }}</td></tr>
   </table>
-  <p class="aviso">This is an estimate, not an invoice. Any additional parts or labor found during the repair will be quoted and approved by you before any work is done. To approve this estimate, reply to our email or give us a call.</p>
+  <p class="aviso">This is an estimate, not an invoice. Any additional parts or labor found during the repair will be quoted and approved by you before any work is done.</p>
 </section>
+
+<section class="tarjeta" id="respond">
+  {% if gracias == "aprobado" %}<div class="aviso-ok aprobado">Thank you! Your estimate is approved. We'll contact you shortly to schedule the work.</div>
+  {% elif gracias == "rechazado" %}<div class="aviso-ok rechazado">Got it, this estimate was declined. If you have questions or want changes, send us a comment below.</div>
+  {% elif gracias == "comentario" %}<div class="aviso-ok comentario">Thanks! We received your message and will get back to you soon.</div>{% endif %}
+  {% if p.editable %}
+  <h2>{% if p.estatus == "aprobado" %}Questions or changes?{% else %}Your answer{% endif %}</h2>
+  <form method="post" action="{% url 'presupuesto_publico_responder' p.token %}" id="form-respuesta">{% csrf_token %}
+    <label for="nombre">Your name</label>
+    <input type="text" id="nombre" name="nombre" maxlength="120" value="{{ p.cliente.nombre }}" autocomplete="name">
+    <label for="comentario">Comments or questions <span class="suave" style="font-weight:500">(optional)</span></label>
+    <textarea id="comentario" name="comentario" rows="3" maxlength="2000" placeholder="e.g. Please go ahead with the brakes, I'll wait on the gasket."></textarea>
+    <div class="acciones" style="margin-top:4px">
+      {% if p.estatus != "aprobado" %}<button class="btn verde" name="accion" value="aprobado" data-confirmar="Approve estimate {{ p.folio }} for ${{ t.total|floatformat:2|intcomma }}?">✓ Approve estimate</button>{% endif %}
+      {% if p.estatus != "rechazado" %}<button class="btn rojo" name="accion" value="rechazado" data-confirmar="Decline estimate {{ p.folio }}?">Decline</button>{% endif %}
+      <button class="btn sec" name="accion" value="comentario" data-requiere-comentario>Send comment only</button>
+    </div>
+  </form>
+  {% else %}
+  <h2>Questions?</h2>
+  <p class="suave" style="margin-top:0">This estimate was approved and a work order is open. You can still send us a message.</p>
+  <form method="post" action="{% url 'presupuesto_publico_responder' p.token %}" id="form-respuesta">{% csrf_token %}
+    <input type="hidden" name="nombre" value="{{ p.cliente.nombre }}">
+    <textarea name="comentario" rows="3" maxlength="2000" required placeholder="Your message"></textarea>
+    <button class="btn sec" name="accion" value="comentario" data-requiere-comentario>Send message</button>
+  </form>
+  {% endif %}
+  {% if respuestas %}<ul class="historial">{% for r in respuestas %}<li><b>{% if r.accion == "aprobado" %}✓ Approved{% elif r.accion == "rechazado" %}Declined{% else %}Comment{% endif %}</b> <small>· {{ r.creado|date:"m/d/Y g:i A" }}{% if r.nombre %} · {{ r.nombre }}{% endif %}</small>{% if r.comentario %}<br>{{ r.comentario|linebreaksbr }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+</section>
+<script>
+document.querySelectorAll("#form-respuesta button").forEach(b => b.addEventListener("click", ev => {
+  const f = b.form, c = f.comentario;
+  if(b.hasAttribute("data-requiere-comentario") && !c.value.trim()){ ev.preventDefault(); c.focus(); c.placeholder = "Please write your comment here first"; return; }
+  if(b.dataset.confirmar && !confirm(b.dataset.confirmar)){ ev.preventDefault(); }
+}));
+</script>
 </div>
 <footer>{{ conf.nombre_taller }}{% if conf.direccion %} · {{ conf.direccion }}{% endif %} · <a href="{% url 'privacidad' %}" style="color:inherit">Privacy</a></footer>
 

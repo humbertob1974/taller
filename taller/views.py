@@ -29,7 +29,63 @@ def presupuesto_publico(request, token):
     Muestra los renglones, el total y las fotos del vehículo; tiene botón para descargar el PDF."""
     p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), token=token)
     fotos = p.fotos.defer("imagen", "miniatura")
-    return render(request, "taller/presupuesto_publico.html", {"p": p, "t": p.calcular_totales(), "fotos": fotos})
+    return render(request, "taller/presupuesto_publico.html", {
+        "p": p, "t": p.calcular_totales(), "fotos": fotos, "respuestas": p.respuestas.all(),
+        "gracias": request.GET.get("gracias", "")})
+
+
+@require_POST
+def presupuesto_publico_responder(request, token):
+    """El cliente aprueba, rechaza o deja un comentario desde su enlace. Se avisa al taller por correo."""
+    from .models import RespuestaPresupuesto as R
+
+    p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), token=token)
+    accion = request.POST.get("accion")
+    comentario = request.POST.get("comentario", "").strip()[:2000]
+    nombre = request.POST.get("nombre", "").strip()[:120]
+    url = reverse("presupuesto_publico", args=[p.token])
+    if accion not in (R.APROBADO, R.RECHAZADO, R.COMENTARIO) or (accion == R.COMENTARIO and not comentario):
+        return redirect(url + "#respond")
+    if accion != R.COMENTARIO and not p.editable:  # ya se convirtió en orden: solo comentarios
+        accion = R.COMENTARIO if comentario else None
+        if not accion:
+            return redirect(url)
+    r = R.objects.create(presupuesto=p, accion=accion, nombre=nombre, comentario=comentario,
+                         total=p.calcular_totales()["total"],
+                         ip=(request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+                             or request.META.get("REMOTE_ADDR")) or None)
+    if accion in (R.APROBADO, R.RECHAZADO):
+        p.estatus = accion
+        p.save(update_fields=["estatus"])
+    _avisar_taller(request, p, r)
+    return redirect(f"{url}?gracias={accion}#respond")
+
+
+def _avisar_taller(request, p, r):
+    """Correo al taller con la respuesta del cliente. Si el correo no está configurado o falla, no pasa nada:
+    la respuesta queda guardada en el presupuesto de todos modos."""
+    from email.utils import parseaddr
+
+    from django.conf import settings
+
+    from .correo import construir
+    from .models import Configuracion
+
+    destino = Configuracion.actual().correo or parseaddr(settings.DEFAULT_FROM_EMAIL)[1]
+    if not settings.CORREO_CONFIGURADO or not destino or destino.endswith("@example.com"):
+        return
+    c, v = p.cliente, p.vehiculo
+    titulo = {"aprobado": "APROBÓ", "rechazado": "RECHAZÓ", "comentario": "dejó un comentario en"}[r.accion]
+    enlace = request.build_absolute_uri(reverse("presupuesto_detalle", args=[p.pk]))
+    texto = (f"{c.nombre} {titulo} el presupuesto {p.folio} ({v.anio} {v.marca} {v.modelo}).\n\n"
+             + (f"Total: ${r.total:,.2f}\n" if r.total is not None else "")
+             + (f"Nombre que escribió: {r.nombre}\n" if r.nombre else "")
+             + (f"\nComentario del cliente:\n{r.comentario}\n" if r.comentario else "")
+             + f"\nVer el presupuesto:\n{enlace}")
+    try:
+        construir(f"{p.folio}: el cliente {titulo} el presupuesto", texto, [destino]).send()
+    except Exception:  # noqa: BLE001 - el aviso es opcional
+        pass
 
 
 def presupuesto_publico_pdf(request, token):
@@ -278,7 +334,7 @@ def presupuesto_detalle(request, pk):
     p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente", "orden"), pk=pk)
     from .fotos import MAX_FOTOS
     return render(request, "taller/presupuesto_detalle.html", {
-        "p": p, "t": p.calcular_totales(), "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS,
+        "p": p, "t": p.calcular_totales(), "respuestas": p.respuestas.all(), "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS,
         "enlace_cliente": request.build_absolute_uri(reverse("presupuesto_publico", args=[p.token]))})
 
 
@@ -344,7 +400,8 @@ def presupuesto_enviar(request, pk):
                     + (f"We included {n_fotos} photo{'s' if n_fotos != 1 else ''} of your vehicle so you can see "
                        "what we found.\n\n" if n_fotos else "")
                     + f"View your estimate{' and photos' if n_fotos else ''} or print it here:\n{enlace}\n\n"
-                    "Just reply to this email or give us a call to approve it or ask any questions.",
+                    "You can approve or decline it, or send us your questions, right from that page. "
+                    "You can also reply to this email or give us a call.",
                     [c.correo], idioma="en")
     if settings.CORREO_ADJUNTA_ARCHIVOS:
         msg.attach(f"Estimate-{p.folio}.pdf", generar_pdf_presupuesto(p), "application/pdf")
