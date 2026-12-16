@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Q, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +12,8 @@ from . import mensajeria
 from .factura_pdf import generar_pdf, generar_pdf_presupuesto
 from .forms import (ClienteForm, OrdenForm, PagoForm, PresupuestoForm, PromocionForm, RenglonFormSet,
                     RenglonPresupuestoFormSet, VehiculoForm)
-from .models import Cliente, Factura, Mensaje, OrdenServicio, Presupuesto, Promocion, Recordatorio, Vehiculo
+from .models import (Cliente, Factura, FotoPresupuesto, Mensaje, OrdenServicio, Presupuesto, Promocion,
+                     Recordatorio, Vehiculo)
 
 
 def factura_publica(request, token):
@@ -24,11 +25,30 @@ def factura_publica(request, token):
 
 
 def presupuesto_publico(request, token):
-    """PDF del presupuesto para el cliente, sin login, por enlace con clave secreta."""
+    """Página del presupuesto para el cliente (en inglés), sin login, por enlace con clave secreta.
+    Muestra los renglones, el total y las fotos del vehículo; tiene botón para descargar el PDF."""
+    p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente"), token=token)
+    fotos = p.fotos.defer("imagen", "miniatura")
+    return render(request, "taller/presupuesto_publico.html", {"p": p, "t": p.calcular_totales(), "fotos": fotos})
+
+
+def presupuesto_publico_pdf(request, token):
     p = get_object_or_404(Presupuesto, token=token)
     resp = HttpResponse(generar_pdf_presupuesto(p), content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="Estimate-{p.folio}.pdf"'
     return resp
+
+
+def _respuesta_foto(foto, tamano):
+    datos = foto.miniatura if tamano == "mini" else foto.imagen
+    resp = HttpResponse(bytes(datos), content_type="image/jpeg")
+    resp["Cache-Control"] = "private, max-age=2592000, immutable"  # la foto nunca cambia: el navegador la guarda
+    return resp
+
+
+def presupuesto_publico_foto(request, token, foto_pk, tamano="grande"):
+    foto = get_object_or_404(FotoPresupuesto, pk=foto_pk, presupuesto__token=token)
+    return _respuesta_foto(foto, tamano)
 
 
 def privacidad(request):
@@ -254,7 +274,10 @@ def presupuesto_editar(request, pk):
 @login_required
 def presupuesto_detalle(request, pk):
     p = get_object_or_404(Presupuesto.objects.select_related("vehiculo__cliente", "orden"), pk=pk)
-    return render(request, "taller/presupuesto_detalle.html", {"p": p, "t": p.calcular_totales()})
+    from .fotos import MAX_FOTOS
+    return render(request, "taller/presupuesto_detalle.html", {
+        "p": p, "t": p.calcular_totales(), "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS,
+        "enlace_cliente": request.build_absolute_uri(reverse("presupuesto_publico", args=[p.token]))})
 
 
 @login_required
@@ -312,10 +335,13 @@ def presupuesto_enviar(request, pk):
         return redirect(p)
     t = p.calcular_totales()
     enlace = request.build_absolute_uri(reverse("presupuesto_publico", args=[p.token]))
+    n_fotos = p.fotos.count()
     msg = construir(f"Estimate {p.folio} - {Configuracion.actual().nombre_taller}",
                     f"Hi {c.nombre},\n\nHere is your estimate {p.folio} for your {v.anio} {v.marca} {v.modelo}: "
                     f"${t['total']:,.2f} (valid until {p.valido_hasta:%m/%d/%Y}).\n\n"
-                    f"View or print it here:\n{enlace}\n\n"
+                    + (f"We included {n_fotos} photo{'s' if n_fotos != 1 else ''} of your vehicle so you can see "
+                       "what we found.\n\n" if n_fotos else "")
+                    + f"View your estimate{' and photos' if n_fotos else ''} or print it here:\n{enlace}\n\n"
                     "Just reply to this email or give us a call to approve it or ask any questions.",
                     [c.correo], idioma="en")
     if settings.CORREO_ADJUNTA_ARCHIVOS:
@@ -334,6 +360,68 @@ def presupuesto_enviar(request, pk):
         p.save(update_fields=["estatus"])
     messages.success(request, f"Presupuesto enviado a {c.correo}.")
     return redirect(p)
+
+
+# --------------------------------------------------- Fotos del presupuesto
+@login_required
+@require_POST
+def presupuesto_fotos_subir(request, pk):
+    """Recibe una o varias fotos (cámara o galería del celular). Responde JSON si se sube con JavaScript."""
+    from .fotos import MAX_FOTOS, procesar
+
+    p = get_object_or_404(Presupuesto, pk=pk)
+    ajax = request.headers.get("X-Requested-With") == "fetch"
+    archivos = request.FILES.getlist("fotos")
+    nota = request.POST.get("nota", "").strip()[:300]
+    errores, nuevas = [], []
+    if not archivos:
+        errores.append("No se recibió ninguna foto.")
+    for a in archivos:
+        if p.fotos.count() >= MAX_FOTOS:
+            errores.append(f"Máximo {MAX_FOTOS} fotos por presupuesto.")
+            break
+        try:
+            grande, mini, ancho, alto = procesar(a)
+        except ValidationError as exc:
+            errores.append(f"{a.name}: {exc.messages[0]}")
+            continue
+        nuevas.append(FotoPresupuesto.objects.create(presupuesto=p, imagen=grande, miniatura=mini, ancho=ancho,
+                                                     alto=alto, nota=nota))
+    if ajax:
+        return JsonResponse({"ok": not errores, "errores": errores, "subidas": len(nuevas)},
+                            status=200 if nuevas or not errores else 400)
+    for err in errores:
+        messages.error(request, err)
+    if nuevas:
+        messages.success(request, f"{len(nuevas)} foto(s) agregada(s).")
+    return redirect(reverse("presupuesto_detalle", args=[p.pk]) + "#fotos")
+
+
+@login_required
+def presupuesto_foto_ver(request, foto_pk, tamano="grande"):
+    return _respuesta_foto(get_object_or_404(FotoPresupuesto, pk=foto_pk), tamano)
+
+
+@login_required
+@require_POST
+def presupuesto_foto_nota(request, foto_pk):
+    foto = get_object_or_404(FotoPresupuesto.objects.defer("imagen", "miniatura"), pk=foto_pk)
+    foto.nota = request.POST.get("nota", "").strip()[:300]
+    foto.save(update_fields=["nota"])
+    if request.headers.get("X-Requested-With") == "fetch":
+        return JsonResponse({"ok": True})
+    messages.success(request, "Nota de la foto guardada.")
+    return redirect(reverse("presupuesto_detalle", args=[foto.presupuesto_id]) + "#fotos")
+
+
+@login_required
+@require_POST
+def presupuesto_foto_borrar(request, foto_pk):
+    foto = get_object_or_404(FotoPresupuesto.objects.defer("imagen", "miniatura"), pk=foto_pk)
+    pk = foto.presupuesto_id
+    foto.delete()
+    messages.success(request, "Foto eliminada.")
+    return redirect(reverse("presupuesto_detalle", args=[pk]) + "#fotos")
 
 
 # ----------------------------------------------------------------- Facturas

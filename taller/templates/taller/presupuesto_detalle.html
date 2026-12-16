@@ -4,6 +4,8 @@
 <div class="acciones">
 {% if p.editable %}<a class="btn sec" href="{% url 'presupuesto_editar' p.pk %}">Editar</a>{% endif %}
 <a class="btn" href="{% url 'presupuesto_pdf' p.pk %}" target="_blank">Ver / imprimir PDF</a>
+<a class="btn sec" href="#fotos"><svg class="ic"><use href="#i-camara"/></svg>Fotos{% if fotos %} ({{ fotos|length }}){% endif %}</a>
+<a class="btn sec" href="{{ enlace_cliente }}" target="_blank">Ver como lo ve el cliente</a>
 <form method="post" action="{% url 'presupuesto_enviar' p.pk %}">{% csrf_token %}<button class="btn sec" {% if not p.cliente.correo %}disabled title="El cliente no tiene correo"{% endif %}>Enviar por correo al cliente</button></form>
 {% if p.editable %}
 {% if p.estatus != "aprobado" %}<form method="post" action="{% url 'presupuesto_estatus' p.pk %}">{% csrf_token %}<button class="btn sec" name="estatus" value="aprobado">Cliente lo aprobó</button></form>{% endif %}
@@ -38,4 +40,80 @@
 <tr><td colspan="5" class="num">Sales tax {{ t.tasa|floatformat:"-3" }}% sobre ${{ t.base_gravable|floatformat:2|intcomma }}</td><td class="num">${{ t.impuesto|floatformat:2|intcomma }}</td></tr>
 <tr><td colspan="5" class="num"><strong>Total del presupuesto</strong></td><td class="num"><strong>${{ t.total|floatformat:2|intcomma }}</strong></td></tr>
 </table>
+
+<h2 id="fotos">Fotos del vehículo {% if fotos %}<span class="etq">{{ fotos|length }}</span>{% endif %}</h2>
+<p class="suave">Toma fotos de lo que está mal o de lo que se necesita. El cliente las verá en el enlace del presupuesto que le llega por correo, con la nota de cada foto (escríbela en inglés).</p>
+<form class="tarjeta subir-fotos" id="form-fotos" method="post" action="{% url 'presupuesto_fotos_subir' p.pk %}" enctype="multipart/form-data">{% csrf_token %}
+  <div class="botones-foto">
+    <label class="boton-foto principal"><input type="file" name="fotos" accept="image/*" capture="environment" hidden>
+      <svg class="ic"><use href="#i-camara"/></svg><span><b>Tomar foto</b><small>Abre la cámara</small></span></label>
+    <label class="boton-foto"><input type="file" name="fotos" accept="image/*" multiple hidden>
+      <svg class="ic"><use href="#i-galeria"/></svg><span><b>Elegir de la galería</b><small>Puedes elegir varias</small></span></label>
+  </div>
+  <p class="nota-subida"><label for="nota-nueva">Nota para las fotos que vas a subir <span class="suave">(opcional, en inglés)</span></label>
+    <input type="text" id="nota-nueva" name="nota" maxlength="300" placeholder="Ej.: Front brake pads worn down to 2 mm"></p>
+  <noscript><button class="btn">Subir fotos</button></noscript>
+  <div class="progreso" id="progreso" hidden><div class="barra-prog"><i id="barra-prog"></i></div><span id="texto-prog">Subiendo…</span></div>
+  <p class="suave" style="margin:0">Máximo {{ max_fotos }} fotos. Se comprimen automáticamente para que carguen rápido en el celular del cliente.</p>
+</form>
+{% if fotos %}
+<div class="galeria">
+{% for f in fotos %}<div class="foto">
+  <a href="{% url 'presupuesto_foto_ver' f.pk %}" target="_blank"><img src="{% url 'presupuesto_foto_mini' f.pk %}" alt="Foto {{ forloop.counter }}" loading="lazy"></a>
+  <form class="form-nota" method="post" action="{% url 'presupuesto_foto_nota' f.pk %}">{% csrf_token %}
+    <textarea name="nota" rows="2" maxlength="300" placeholder="Nota para el cliente (en inglés): qué está mal o qué se necesita">{{ f.nota }}</textarea>
+    <div class="fila-nota"><button class="btn peq sec">Guardar nota</button><span class="ok-nota" hidden>✓ Guardada</span></div>
+  </form>
+  <form method="post" action="{% url 'presupuesto_foto_borrar' f.pk %}" class="borrar-foto" onsubmit="return confirm('¿Eliminar esta foto?')">{% csrf_token %}
+    <button title="Eliminar foto" aria-label="Eliminar foto">✕</button></form>
+</div>{% endfor %}
+</div>
+{% endif %}
+<script>
+(function(){
+  const form = document.getElementById("form-fotos"), prog = document.getElementById("progreso"),
+        barra = document.getElementById("barra-prog"), texto = document.getElementById("texto-prog");
+  const csrf = form.querySelector("[name=csrfmiddlewaretoken]").value;
+  // Reduce la foto en el celular antes de subirla (más rápido con datos móviles). Si el navegador
+  // no puede leerla (p. ej. HEIC en Android), se manda tal cual y el servidor la convierte.
+  async function reducir(file){
+    try{
+      const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
+      const max = 2000, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      return blob && blob.size < file.size ? new File([blob], (file.name||"foto").replace(/\.\w+$/, "") + ".jpg", {type:"image/jpeg"}) : file;
+    }catch(e){ return file; }
+  }
+  function enviar(archivo, nota, i, n){
+    return new Promise((ok) => {
+      const fd = new FormData(); fd.append("fotos", archivo); fd.append("nota", nota);
+      const x = new XMLHttpRequest(); x.open("POST", form.action);
+      x.setRequestHeader("X-CSRFToken", csrf); x.setRequestHeader("X-Requested-With", "fetch");
+      x.upload.onprogress = e => { if(e.lengthComputable){ barra.style.width = ((i + e.loaded/e.total)/n*100) + "%"; } };
+      x.onload = () => { let r = {}; try{ r = JSON.parse(x.responseText); }catch(e){} ok(r.errores || (x.status < 300 ? [] : ["Error " + x.status])); };
+      x.onerror = () => ok(["Sin conexión. Revisa la señal e intenta de nuevo."]);
+      x.send(fd);
+    });
+  }
+  form.querySelectorAll("input[type=file]").forEach(inp => inp.addEventListener("change", async () => {
+    const archivos = [...inp.files]; if(!archivos.length) return;
+    const nota = form.nota.value.trim(); let errores = [];
+    prog.hidden = false; form.classList.add("ocupado");
+    for(let i = 0; i < archivos.length; i++){
+      texto.textContent = `Preparando y subiendo foto ${i+1} de ${archivos.length}…`;
+      errores = errores.concat(await enviar(await reducir(archivos[i]), nota, i, archivos.length));
+    }
+    barra.style.width = "100%";
+    if(errores.length){ alert("Algunas fotos no se subieron:\n\n" + errores.join("\n")); }
+    location.hash = "fotos"; location.reload();
+  }));
+  document.querySelectorAll(".form-nota").forEach(f => f.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const r = await fetch(f.action, {method:"POST", body:new FormData(f), headers:{"X-Requested-With":"fetch"}});
+    const ok = f.querySelector(".ok-nota"); ok.hidden = !r.ok; if(r.ok){ setTimeout(() => ok.hidden = true, 2500); }
+  }));
+})();
+</script>
 {% endblock %}

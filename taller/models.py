@@ -474,6 +474,31 @@ class RenglonPresupuesto(models.Model):
         return redondear((self.cantidad or 0) * (self.precio_unitario or 0))
 
 
+class FotoPresupuesto(models.Model):
+    """Foto del vehículo dentro de un presupuesto. Se guarda en la base de datos (Neon) porque el disco de
+    Render Free se borra en cada despliegue. Se comprime a JPEG al subirla (~150-300 KB por foto)."""
+    presupuesto = models.ForeignKey(Presupuesto, on_delete=models.CASCADE, related_name="fotos")
+    imagen = models.BinaryField()
+    miniatura = models.BinaryField()
+    ancho = models.PositiveIntegerField(default=0)
+    alto = models.PositiveIntegerField(default=0)
+    nota = models.CharField("Nota para el cliente", max_length=300, blank=True,
+                            help_text="Qué está mal o qué se necesita. Se muestra al cliente (en inglés).")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "foto de presupuesto"
+        verbose_name_plural = "fotos de presupuesto"
+
+    def __str__(self):
+        return f"Foto {self.pk} de {self.presupuesto.folio}"
+
+    @property
+    def peso_kb(self):
+        return round(len(self.imagen or b"") / 1024)
+
+
 # ---------------------------------------------------------------------------
 # Facturación (Texas: factura separada, tax sobre partes y consumibles)
 # ---------------------------------------------------------------------------
