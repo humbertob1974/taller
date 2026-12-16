@@ -403,6 +403,7 @@ class FotosPresupuestoTests(Base):
         self.client.post(f"/presupuestos/fotos/{fotos[1].pk}/nota/", {"nota": "Oil leak at gasket"})
         self.assertEqual(FotoPresupuesto.objects.get(pk=fotos[1].pk).nota, "Oil leak at gasket")
         self.assertContains(self.client.get(f"/presupuestos/{p.pk}/"), "Oil leak at gasket")
+        self.assertContains(self.client.get(f"/presupuestos/{p.pk}/editar/"), "Tomar foto")
         self.assertEqual(self.client.get(f"/presupuestos/fotos/{fotos[0].pk}/mini/")["Content-Type"], "image/jpeg")
         pdf = self.client.get(f"/presupuestos/{p.pk}/pdf/").content
         self.assertTrue(pdf.startswith(b"%PDF"))

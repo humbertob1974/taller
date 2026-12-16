@@ -2,6 +2,7 @@
 {% block contenido %}
 <h1>{{ p.folio }} · {{ p.vehiculo }}</h1>
 <p class="suave">Cliente: <a href="{{ p.cliente.get_absolute_url }}">{{ p.cliente }}</a> · VIN {{ p.vehiculo.vin }}</p>
+<div class="acciones"><a class="btn sec" href="#fotos"><svg class="ic"><use href="#i-camara"/></svg>Fotos{% if fotos %} ({{ fotos|length }}){% endif %}</a></div>
 <form method="post">{% csrf_token %}
 <div class="tarjeta">
 {{ form.non_field_errors }}
@@ -26,4 +27,5 @@
 <div class="acciones"><button class="btn">Guardar</button><button class="btn sec" name="otro" value="1">Guardar y agregar más renglones</button>
 <a class="btn sec" href="{{ p.get_absolute_url }}">Ver presupuesto</a></div>
 </form>
+{% include "taller/_fotos_presupuesto.html" %}
 {% endblock %}

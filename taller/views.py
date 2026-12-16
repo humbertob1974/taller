@@ -268,7 +268,9 @@ def presupuesto_editar(request, pk):
         if "otro" in request.POST:
             return redirect("presupuesto_editar", pk=p.pk)
         return redirect(p)
-    return render(request, "taller/presupuesto_editar.html", {"p": p, "form": form, "formset": formset})
+    from .fotos import MAX_FOTOS
+    return render(request, "taller/presupuesto_editar.html", {
+        "p": p, "form": form, "formset": formset, "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS})
 
 
 @login_required
