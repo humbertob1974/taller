@@ -434,3 +434,48 @@ class FotosPresupuestoTests(Base):
         self.assertEqual(len(enviados), 1)
         self.assertIn("1 photo of your vehicle", enviados[0].body)
         self.assertIn(f"/estimate/{p.token}/", enviados[0].body)
+
+
+class RespuestaClienteTests(Base):
+    crear = PresupuestoTests.crear
+
+    def test_cliente_aprueba_rechaza_y_comenta(self):
+        from unittest import mock
+        from django.test import override_settings
+        from .models import Presupuesto
+        p = self.crear()
+        url = f"/estimate/{p.token}/"
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Approve estimate")
+        enviados = []
+        with override_settings(CORREO_CONFIGURADO=True, DEFAULT_FROM_EMAIL="Taller <taller@gmail.com>"), \
+                mock.patch("django.core.mail.EmailMessage.send", lambda m, *a, **k: enviados.append(m) or 1):
+            r = self.client.post(url + "respond/", {"accion": "aprobado", "nombre": "Ana", "comentario": "Go ahead"})
+            self.assertRedirects(r, url + "?gracias=aprobado#respond", fetch_redirect_response=False)
+            self.client.post(url + "respond/", {"accion": "comentario", "comentario": ""})  # vacío: se ignora
+            self.client.post(url + "respond/", {"accion": "comentario", "comentario": "Can you do it Friday?"})
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, Presupuesto.APROBADO)
+        self.assertEqual(p.respuestas.count(), 2)
+        self.assertEqual(len(enviados), 2)
+        self.assertEqual(enviados[0].to, ["taller@gmail.com"])
+        self.assertIn("APROBÓ", enviados[0].subject)
+        self.assertIn("Go ahead", enviados[0].body)
+        self.assertContains(self.client.get(url + "?gracias=aprobado"), "Your estimate is approved")
+        # El taller lo ve en el presupuesto
+        User.objects.create_user("jefe", password="clave-segura-123")
+        self.client.login(username="jefe", password="clave-segura-123")
+        self.assertContains(self.client.get(f"/presupuestos/{p.pk}/"), "Can you do it Friday?")
+        self.client.logout()
+        # Rechazar
+        self.client.post(url + "respond/", {"accion": "rechazado"})
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, Presupuesto.RECHAZADO)
+        # Convertido en orden: ya no puede aprobar/rechazar, solo comentar
+        p.convertir_en_orden()
+        self.client.post(url + "respond/", {"accion": "rechazado"})
+        p.refresh_from_db()
+        self.assertEqual(p.estatus, Presupuesto.CONVERTIDO)
+        self.assertNotContains(self.client.get(url), "Approve estimate")
+        self.assertEqual(self.client.post(f"/estimate/00000000-0000-0000-0000-000000000000/respond/",
+                                          {"accion": "aprobado"}).status_code, 404)

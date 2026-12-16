@@ -474,6 +474,27 @@ class RenglonPresupuesto(models.Model):
         return redondear((self.cantidad or 0) * (self.precio_unitario or 0))
 
 
+class RespuestaPresupuesto(models.Model):
+    """Lo que el cliente contesta desde el enlace del presupuesto: aprobar, rechazar o solo un comentario."""
+    APROBADO, RECHAZADO, COMENTARIO = "aprobado", "rechazado", "comentario"
+    ACCIONES = [(APROBADO, "Aprobó"), (RECHAZADO, "Rechazó"), (COMENTARIO, "Comentó")]
+    presupuesto = models.ForeignKey(Presupuesto, on_delete=models.CASCADE, related_name="respuestas")
+    accion = models.CharField(max_length=12, choices=ACCIONES)
+    nombre = models.CharField("Nombre de quien responde", max_length=120, blank=True)
+    comentario = models.TextField(blank=True)
+    total = models.DecimalField("Total al momento de responder", max_digits=12, decimal_places=2, null=True, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado"]
+        verbose_name = "respuesta del cliente"
+        verbose_name_plural = "respuestas del cliente"
+
+    def __str__(self):
+        return f"{self.get_accion_display()} {self.presupuesto.folio}"
+
+
 class FotoPresupuesto(models.Model):
     """Foto del vehículo dentro de un presupuesto. Se guarda en la base de datos (Neon) porque el disco de
     Render Free se borra en cada despliegue. Se comprime a JPEG al subirla (~150-300 KB por foto)."""

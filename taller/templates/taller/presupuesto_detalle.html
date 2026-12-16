@@ -16,6 +16,8 @@
 </div>
 {% if not p.cliente.correo %}<p class="suave">Este cliente no tiene correo registrado. Puedes imprimir el presupuesto o <a href="{% url 'cliente_editar' p.cliente.pk %}">agregar su correo</a>.</p>{% endif %}
 {% if p.editable %}<p class="suave">Al convertirlo se abre una orden de servicio con los mismos renglones, lista para trabajar y facturar.</p>{% endif %}
+{% if respuestas %}<div class="tarjeta respuestas"><h2 style="margin-top:0">Respuestas del cliente</h2>
+<ul class="lista-resp">{% for r in respuestas %}<li><span class="etq est-{{ r.accion }}">{{ r.get_accion_display }}</span> <span class="suave">{{ r.creado|date:"d/m/Y H:i" }}{% if r.nombre %} · {{ r.nombre }}{% endif %}{% if r.total is not None %} · total ${{ r.total|floatformat:2|intcomma }}{% endif %}</span>{% if r.comentario %}<blockquote>{{ r.comentario|linebreaksbr }}</blockquote>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
 <div class="dos">
 <div class="tarjeta"><dl>
 <dt>Cliente</dt><dd><a href="{{ p.cliente.get_absolute_url }}">{{ p.cliente }}</a>{% if p.cliente.correo %} · {{ p.cliente.correo }}{% endif %}</dd>
