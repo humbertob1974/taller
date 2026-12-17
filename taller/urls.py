@@ -24,6 +24,7 @@ urlpatterns = [
     path("ordenes/", views.ordenes, name="ordenes"),
     path("ordenes/nueva/", views.orden_elegir_vehiculo, name="orden_elegir"),
     path("ordenes/<int:pk>/", views.orden_detalle, name="orden_detalle"),
+    path("ordenes/<int:pk>/pdf/", views.orden_pdf, name="orden_pdf"),
     path("ordenes/<int:pk>/editar/", views.orden_editar, name="orden_editar"),
     path("ordenes/<int:pk>/facturar/", views.orden_facturar, name="orden_facturar"),
     path("presupuestos/", views.presupuestos, name="presupuestos"),

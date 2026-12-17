@@ -5,7 +5,7 @@
 {% if orden.editable %}<a class="btn sec" href="{% url 'orden_editar' orden.pk %}">Editar orden</a>
 <form method="post" action="{% url 'orden_facturar' orden.pk %}">{% csrf_token %}<button class="btn verde">Cerrar orden y facturar</button></form>{% endif %}
 {% if orden.factura %}<a class="btn" href="{{ orden.factura.get_absolute_url }}">Ver factura {{ orden.factura.folio }}</a>{% endif %}
-<button class="btn sec" onclick="window.print()">Imprimir</button></div>
+<a class="btn sec" href="{% url 'orden_pdf' orden.pk %}" target="_blank">Imprimir</a></div>
 {% if orden.editable %}<p class="suave">Al cerrar la orden se genera la factura, se actualiza el odómetro del auto y se programan los próximos recordatorios. Después ya no se puede editar.</p>{% endif %}
 <div class="dos">
 <div class="tarjeta"><dl>

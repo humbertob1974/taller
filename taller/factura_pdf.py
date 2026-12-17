@@ -244,3 +244,116 @@ def _fotos_pdf(p, st, chico):
     titulo = st["Heading2"].clone("fotos", textColor=AZUL)
     return [PageBreak(), KeepTogether([Paragraph(f"Vehicle photos · {p.folio}", titulo), Spacer(1, 4)]), tabla]
 
+
+
+ESTATUS_EN = {"abierta": "OPEN", "en_proceso": "IN PROGRESS", "terminada": "COMPLETED",
+              "facturada": "INVOICED", "cancelada": "CANCELLED"}
+
+
+def _seccion(titulo, texto, st, chico):
+    """Bloque con título en azul de la marca y el texto en un recuadro suave."""
+    cab = st["Normal"].clone("seccion", fontName="Helvetica-Bold", fontSize=9, textColor=colors.white)
+    t = Table([[Paragraph(titulo.upper(), cab)], [Paragraph(e(texto).replace("\n", "<br/>"), chico)]],
+              colWidths=[7.3 * inch])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), AZUL), ("BOX", (0, 0), (-1, -1), 0.5, AZUL),
+                           ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#f4f7fc")),
+                           ("TOPPADDING", (0, 0), (-1, 0), 3), ("BOTTOMPADDING", (0, 0), (-1, 0), 3),
+                           ("TOPPADDING", (0, 1), (-1, 1), 4), ("BOTTOMPADDING", (0, 1), (-1, 1), 5)]))
+    return [t, Spacer(1, 5)]
+
+
+def generar_pdf_orden(orden):
+    """Orden de servicio (repair order) en inglés con el diseño de la factura y espacios de firma."""
+    from reportlab.platypus import KeepTogether
+
+    conf = Configuracion.actual()
+    v = orden.vehiculo
+    c = v.cliente
+    t = orden.calcular_totales()
+    buf = BytesIO()
+    doc = _documento(buf, f"Repair Order {orden.folio}")
+    st, chico, nombre = _estilos()
+    estatus = ESTATUS_EN.get(orden.estatus, orden.estatus.upper())
+    color_est = "#fe0016" if orden.estatus == "cancelada" else "#0035a3"
+    elems = _encabezado(conf, f"<b><font size=15>REPAIR ORDER</font></b><br/>No. <b>{orden.folio}</b><br/>"
+                              f"Date in: {orden.fecha_entrada:%m/%d/%Y}<br/>"
+                              f"Technician: {e(orden.tecnico) or '—'}<br/>"
+                              f"Status: <font color='{color_est}'><b>{estatus}</b></font>", chico, nombre)
+
+    # Cliente y vehículo, con más datos del auto que en la factura.
+    extra = " · ".join(x for x in [f"Color: {e(v.color)}" if v.color else "", f"Engine: {e(v.motor)}" if v.motor else ""] if x)
+    datos = [[
+        Paragraph("<br/>".join(x for x in ["<b>Customer</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
+                                            e(c.telefono), e(c.correo)] if x), chico),
+        Paragraph(f"<b>Vehicle</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: {v.vin}<br/>"
+                  f"Plate: {e(v.placas) or '—'}" + (f"<br/>{extra}" if extra else "")
+                  + f"<br/>Odometer in: <b>{orden.kilometraje_entrada:,} {conf.unidad_distancia}</b>", chico)]]
+    tabla = Table(datos, colWidths=[3.65 * inch, 3.65 * inch])
+    tabla.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    elems += [tabla, Spacer(1, 10)]
+
+    for titulo, texto in [("Customer concern", orden.queja_cliente), ("Diagnosis", orden.diagnostico),
+                          ("Work performed", orden.trabajo_realizado)]:
+        if texto:
+            elems += _seccion(titulo, texto, st, chico)
+
+    renglones = list(orden.renglones.all())
+    if renglones:
+        elems += _renglones(renglones, chico)
+        tot = [["Parts", dinero(t["partes"])], ["Labor", dinero(t["mano_obra"])],
+               ["Shop supplies", dinero(t["consumibles"])]]
+        if t["descuento"]:
+            tot.append(["Loyal customer discount", f"-{dinero(t['descuento'])}"])
+        tot.append([f"Sales tax {t['tasa']:g}% on {dinero(t['base_gravable'])}", dinero(t["impuesto"])])
+        tot.append(["ESTIMATED TOTAL", dinero(t["total"])])
+        tt = Table(tot, colWidths=[2.6 * inch, 1.2 * inch], hAlign="RIGHT")
+        tt.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                                ("TOPPADDING", (0, 0), (-1, -2), 1), ("BOTTOMPADDING", (0, 0), (-1, -2), 1),
+                                ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("FONTSIZE", (0, -1), (-1, -1), 11),
+                                ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black)]))
+        elems += [tt, Spacer(1, 8)]
+    else:
+        elems += [Paragraph("<i>No parts or labor have been added to this order yet.</i>", chico), Spacer(1, 8)]
+
+    servicios = ", ".join(s.nombre for s in orden.servicios.all())
+    if servicios:
+        elems += [Paragraph(f"<b>Scheduled maintenance:</b> {e(servicios)}", chico), Spacer(1, 4)]
+    if orden.recomendaciones:
+        elems += _seccion("Recommended for next visit", orden.recomendaciones, st, chico)
+
+    # Autorización y firmas.
+    aviso = ("I hereby authorize the repair work described above, together with the necessary parts and materials, "
+             "and grant permission to operate the vehicle for testing and inspection. Any additional work will be "
+             "quoted and approved by me before it is performed. An express mechanic's lien is acknowledged on the "
+             "vehicle to secure the amount of repairs. The shop is not responsible for loss or damage to the vehicle "
+             "or articles left in it in case of fire, theft or causes beyond its control.")
+    if not conf.gravar_mano_obra:
+        aviso += " Repair labor is separately stated and is not subject to Texas sales tax."
+    if conf.comision_tarjeta_pct:
+        aviso += f" Payments by credit card include a {pct(conf.comision_tarjeta_pct)}% processing fee."
+    linea = "_" * 38
+    firmas = Table([
+        [Paragraph("<b>Customer authorization (drop-off)</b>", chico), Paragraph("<b>Vehicle received by customer (pick-up)</b>", chico)],
+        [Paragraph(f"<br/>{linea}<br/>Signature", chico), Paragraph(f"<br/>{linea}<br/>Signature", chico)],
+        [Paragraph("Date: ______________ &nbsp; Odometer: __________", chico),
+         Paragraph("Date: ______________ &nbsp; Odometer: __________", chico)],
+    ], colWidths=[3.65 * inch, 3.65 * inch])
+    firmas.setStyle(TableStyle([("BOX", (0, 0), (0, -1), 0.5, colors.grey), ("BOX", (1, 0), (1, -1), 0.5, colors.grey),
+                                ("LINEBELOW", (0, 0), (-1, 0), 2, CELESTE), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    bloque = [Spacer(1, 2), Paragraph("<b>AUTHORIZATION</b>", chico), Spacer(1, 2),
+              Paragraph(aviso, chico.clone("legal", fontSize=8, leading=10)), Spacer(1, 8), firmas]
+    if conf.terminos_factura:
+        bloque += [Spacer(1, 8), Paragraph(e(conf.terminos_factura), chico)]
+    elems.append(KeepTogether(bloque))
+
+    def pie(canvas, documento):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(colors.grey)
+        canvas.drawString(0.6 * inch, 0.38 * inch, f"{conf.nombre_taller} · Repair Order {orden.folio}")
+        canvas.drawRightString(letter[0] - 0.6 * inch, 0.38 * inch, f"Page {documento.page}")
+        canvas.restoreState()
+
+    doc.build(elems, onFirstPage=pie, onLaterPages=pie)
+    return buf.getvalue()
