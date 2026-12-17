@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
-from taller.models import Configuracion, TipoServicio
+from taller.catalogo_precios import SERVICIOS
+from taller.models import Configuracion, ServicioCatalogo, TipoServicio
 
 # Intervalos de referencia del taller (millas / meses). Ajustables en Configuración > Tipos de servicio.
 CATALOGO = [
@@ -25,7 +26,11 @@ class Command(BaseCommand):
         Configuracion.actual()
         creados = 0
         for nombre, desc, dist, meses in CATALOGO:
-            _, nuevo = TipoServicio.objects.get_or_create(
+            tipo, nuevo = TipoServicio.objects.get_or_create(
                 nombre=nombre, defaults={"descripcion": desc, "intervalo_distancia": dist, "intervalo_meses": meses})
             creados += nuevo
+            if nuevo:
+                # Base nueva: liga los servicios del catálogo de precios con su servicio programado.
+                ligar = [n for _, n, _, _, _, t in SERVICIOS if t == nombre]
+                ServicioCatalogo.objects.filter(nombre__in=ligar, tipo_servicio=None).update(tipo_servicio=tipo)
         self.stdout.write(self.style.SUCCESS(f"Catálogo listo ({creados} servicios nuevos)."))

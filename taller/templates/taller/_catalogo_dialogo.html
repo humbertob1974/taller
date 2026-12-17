@@ -1,0 +1,110 @@
+{{ catalogo|json_script:"datos-catalogo" }}
+<dialog class="dialogo" id="dlg-servicio" aria-labelledby="dlg-titulo">
+<form id="form-nuevo-servicio" method="dialog">
+  <div class="dlg-cab"><h2 id="dlg-titulo">Nuevo servicio en el catálogo</h2><button type="button" class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
+  <p class="suave">Se guarda en el catálogo para usarlo después y se agrega a esta pantalla.</p>
+  <div class="formulario">
+    <p><label for="ns-nombre">Nombre (español)</label><input type="text" id="ns-nombre" name="nombre" required maxlength="120"></p>
+    <p><label for="ns-categoria">Categoría</label><select id="ns-categoria" name="categoria">{% for clave, nombre in categorias_catalogo %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}</select></p>
+    <p style="grid-column:1/-1"><label for="ns-en">Nombre en inglés <span class="suave">(así lo verá el cliente)</span></label><input type="text" id="ns-en" name="nombre_en" required maxlength="160" style="max-width:none"></p>
+    <p><label for="ns-mo">Mano de obra (USD)</label><input type="number" id="ns-mo" name="precio_mano_obra" step="0.01" min="0" value="0" required><span class="helptext">Sin sales tax.</span></p>
+    <p><label for="ns-partes">Partes y fluidos (USD)</label><input type="number" id="ns-partes" name="precio_partes" step="0.01" min="0" value="0" required><span class="helptext">Paga sales tax. 0 si no lleva.</span></p>
+  </div>
+  <div class="ns-total">Precio total sugerido: <b id="ns-total">$0.00</b> <span class="suave">+ tax sobre partes</span></div>
+  <ul class="errorlist" id="ns-errores"></ul>
+  <div class="acciones" style="margin:16px 0 0;justify-content:flex-end"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="ns-guardar">Guardar y agregar</button></div>
+</form>
+</dialog>
+<script>
+(function(){
+  const catalogo=JSON.parse(document.getElementById('datos-catalogo').textContent);
+  const tabla=document.getElementById('renglones'), cuerpo=tabla.tBodies[0], prefijo=tabla.dataset.prefijo;
+  const total=document.getElementById('id_'+prefijo+'-TOTAL_FORMS');
+  const q=document.getElementById('cat-q'), lista=document.getElementById('cat-lista'), aviso=document.getElementById('cat-aviso');
+  const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const dinero=v=>'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const norm=t=>(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let activo=-1, visibles=[];
+
+  function campo(fila,n){return fila.querySelector('[name$="-'+n+'"]');}
+  function filaLibre(){
+    for(const f of cuerpo.rows){const d=campo(f,'descripcion'),p=campo(f,'precio_unitario'),b=campo(f,'DELETE');
+      if(d&&!d.value.trim()&&(!p||!p.value)&&!(b&&b.checked))return f;}
+    const n=parseInt(total.value,10);
+    const html=document.getElementById('renglon-vacio').innerHTML.replace(/__prefix__/g,n);
+    const t=document.createElement('tbody');t.innerHTML=html;const f=t.firstElementChild;
+    cuerpo.appendChild(f);total.value=n+1;return f;
+  }
+  function llenar(tipo,desc,cant,precio){
+    const f=filaLibre();campo(f,'tipo').value=tipo;campo(f,'descripcion').value=desc;
+    campo(f,'cantidad').value=cant;campo(f,'precio_unitario').value=Number(precio).toFixed(2);
+    f.classList.remove('nuevo');void f.offsetWidth;f.classList.add('nuevo');return f;
+  }
+  function agregar(s){
+    const mo=Number(s.mano_obra), pa=Number(s.partes);
+    let primera=null;
+    if(mo>0||pa===0)primera=llenar('mano_obra',s.nombre_en+' — labor',1,mo);
+    if(pa>0){const f=llenar('parte',s.nombre_en+' — parts & fluids',1,pa);primera=primera||f;}
+    if(s.tipo_servicio){const c=document.querySelector('input[name="servicios"][value="'+s.tipo_servicio+'"]');if(c)c.checked=true;}
+    aviso.innerHTML='<b>Agregado:</b> '+esc(s.nombre)+' · '+dinero(s.total)+(s.tipo_servicio&&document.querySelector('input[name="servicios"]')?' · se marcó su servicio programado':'')+' <span class="suave">— recuerda guardar.</span>';
+    aviso.hidden=false;sumar();
+    primera.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+  function pintar(){
+    const t=norm(q.value.trim());
+    const palabras=t.split(/\s+/).filter(Boolean);
+    visibles=catalogo.filter(s=>{const h=norm(s.nombre+' '+s.nombre_en+' '+s.categoria_nombre);return palabras.every(w=>h.includes(w));});
+    let html='',cat='';
+    visibles.forEach((s,i)=>{
+      if(s.categoria_nombre!==cat){cat=s.categoria_nombre;html+='<div class="sel-grupo">'+esc(cat)+'</div>';}
+      html+='<div class="sel-op'+(i===activo?' activa':'')+'" role="option" data-i="'+i+'"><div><b>'+esc(s.nombre)+'</b><small>'+esc(s.nombre_en)+'</small></div>'+
+        '<div class="sel-precio"><b>'+dinero(s.total)+'</b><small>M.O. '+dinero(s.mano_obra)+(Number(s.partes)?' · partes '+dinero(s.partes):'')+'</small></div></div>';
+    });
+    if(!visibles.length)html='<div class="sel-nada">No está en el catálogo.<button type="button" class="btn peq" data-nuevo>Agregar “'+esc(q.value.trim())+'” al catálogo</button></div>';
+    lista.innerHTML=html;lista.hidden=false;q.setAttribute('aria-expanded','true');
+  }
+  function cerrar(){lista.hidden=true;activo=-1;q.setAttribute('aria-expanded','false');}
+  q.addEventListener('focus',pintar);q.addEventListener('input',()=>{activo=q.value.trim()?0:-1;pintar();});
+  q.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){e.preventDefault();if(visibles[activo]){agregar(visibles[activo]);q.value='';cerrar();}else if(!visibles.length)abrirNuevo();}
+    else if(e.key==='ArrowDown'){e.preventDefault();activo=Math.min(activo+1,visibles.length-1);pintar();lista.querySelector('.activa')?.scrollIntoView({block:'nearest'});}
+    else if(e.key==='ArrowUp'){e.preventDefault();activo=Math.max(activo-1,0);pintar();lista.querySelector('.activa')?.scrollIntoView({block:'nearest'});}
+    else if(e.key==='Escape'){cerrar();}
+  });
+  lista.addEventListener('mousedown',e=>{
+    e.preventDefault();
+    if(e.target.closest('[data-nuevo]')){cerrar();abrirNuevo();return;}
+    const op=e.target.closest('.sel-op');if(op){agregar(visibles[op.dataset.i]);q.value='';cerrar();q.blur();}
+  });
+  q.addEventListener('blur',()=>setTimeout(cerrar,120));
+  document.getElementById('renglon-btn').addEventListener('click',()=>{const f=filaLibre();campo(f,'descripcion').focus();});
+
+  // Suma rápida de lo capturado (antes de tax)
+  function sumar(){
+    let s=0;for(const f of cuerpo.rows){const b=campo(f,'DELETE');if(b&&b.checked)continue;
+      s+=(parseFloat(campo(f,'cantidad').value)||0)*(parseFloat(campo(f,'precio_unitario').value)||0);}
+    document.getElementById('suma-renglones').textContent=s?'Suma de renglones (antes de tax): '+dinero(s):'';
+  }
+  tabla.addEventListener('input',sumar);tabla.addEventListener('change',sumar);sumar();
+
+  // Alta de servicio nuevo
+  const dlg=document.getElementById('dlg-servicio'), fn=document.getElementById('form-nuevo-servicio'), err=document.getElementById('ns-errores');
+  function totalNuevo(){document.getElementById('ns-total').textContent=dinero((parseFloat(fn.precio_mano_obra.value)||0)+(parseFloat(fn.precio_partes.value)||0));}
+  function abrirNuevo(){cerrar();fn.reset();err.innerHTML='';fn.nombre.value=q.value.trim();totalNuevo();dlg.showModal();(fn.nombre.value?fn.nombre_en:fn.nombre).focus();}
+  document.getElementById('cat-nuevo-btn').addEventListener('click',abrirNuevo);
+  dlg.querySelectorAll('[data-cerrar]').forEach(b=>b.addEventListener('click',()=>dlg.close()));
+  fn.addEventListener('input',totalNuevo);
+  fn.addEventListener('submit',async e=>{
+    e.preventDefault();const btn=document.getElementById('ns-guardar');btn.disabled=true;err.innerHTML='';
+    try{
+      const r=await fetch('{% url "catalogo_agregar" %}',{method:'POST',headers:{'X-CSRFToken':csrf},body:new FormData(fn)});
+      const d=await r.json();
+      if(d.ok){catalogo.push(d.servicio);catalogo.sort((a,b)=>a.orden_cat-b.orden_cat||a.nombre.localeCompare(b.nombre,'es'));
+        dlg.close();q.value='';q.blur();cerrar();agregar(d.servicio);}
+      else{err.innerHTML=Object.values(d.errores).flat().map(m=>'<li>'+esc(m)+'</li>').join('');}
+    }catch(x){err.innerHTML='<li>No se pudo guardar. Revisa tu conexión e intenta otra vez.</li>';}
+    btn.disabled=false;
+  });
+})();
+</script>

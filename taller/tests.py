@@ -524,3 +524,87 @@ class FechaPagoTests(Base):
         self.client.post(url, {"metodo_pago": "efectivo", "fecha_pago": "2026-12-16"})
         self.f.refresh_from_db()
         self.assertIsNone(self.f.fecha_pago)
+
+
+class CatalogoServiciosTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        User.objects.create_user("mecanico", password="clave-segura-123")
+        self.client.login(username="jefe", password="clave-segura-123")
+
+    def test_catalogo_precargado_con_precios_e_ingles(self):
+        from .catalogo_precios import SERVICIOS
+        from .models import ServicioCatalogo
+        self.assertEqual(ServicioCatalogo.objects.count(), len(SERVICIOS))
+        aceite = ServicioCatalogo.objects.get(nombre="Cambio de aceite sintético y filtro (BMW)")
+        self.assertTrue(aceite.nombre_en.startswith("Synthetic oil"))
+        self.assertEqual(aceite.precio_total, Decimal("140.00"))
+        r = self.client.get("/catalogo/")
+        self.assertContains(r, "Pastillas y discos delanteros")
+        self.assertContains(r, "$590.00")
+
+    def test_editor_de_presupuesto_y_orden_ofrecen_el_catalogo(self):
+        from .models import Presupuesto
+        p = Presupuesto.objects.create(vehiculo=self.v)
+        r = self.client.get(f"/presupuestos/{p.pk}/editar/")
+        self.assertContains(r, 'id="datos-catalogo"')
+        self.assertContains(r, "Front brake pads, rotors")
+        self.assertContains(r, 'id="renglon-vacio"')
+        o = self.orden()
+        r = self.client.get(f"/ordenes/{o.pk}/editar/")
+        self.assertContains(r, "Synthetic oil")
+        self.assertContains(r, "Servicio nuevo")
+
+    def test_agregar_servicio_nuevo_desde_el_editor(self):
+        from .models import ServicioCatalogo
+        datos = {"nombre": "Cambio de faros LED", "nombre_en": "LED headlight replacement", "categoria": "otros",
+                 "precio_mano_obra": "120", "precio_partes": "450"}
+        self.client.logout()
+        self.client.login(username="mecanico", password="clave-segura-123")
+        r = self.client.post("/catalogo/agregar/", datos)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["servicio"]["total"], "570.00")
+        self.assertTrue(ServicioCatalogo.objects.get(nombre="Cambio de faros LED").activo)
+        r = self.client.post("/catalogo/agregar/", datos)  # duplicado
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(r.json()["ok"])
+
+    def test_solo_administrador_edita_precios(self):
+        from .models import ServicioCatalogo
+        s = ServicioCatalogo.objects.get(nombre="Alineación de 4 ruedas")
+        datos = {"categoria": s.categoria, "nombre": s.nombre, "nombre_en": s.nombre_en, "precio_mano_obra": "165",
+                 "precio_partes": "0", "activo": "on"}
+        self.client.post(f"/catalogo/{s.pk}/", datos)
+        s.refresh_from_db()
+        self.assertEqual(s.precio_mano_obra, Decimal("165"))
+        self.client.logout()
+        self.client.login(username="mecanico", password="clave-segura-123")
+        r = self.client.get("/catalogo/")
+        self.assertNotContains(r, "Nuevo servicio")
+        datos["precio_mano_obra"] = "1"
+        self.client.post(f"/catalogo/{s.pk}/", datos)
+        s.refresh_from_db()
+        self.assertEqual(s.precio_mano_obra, Decimal("165"))
+
+    def test_guardar_renglones_agregados_desde_el_catalogo(self):
+        from .models import Presupuesto
+        p = Presupuesto.objects.create(vehiculo=self.v)
+        # Simula lo que hace la pantalla: 4 renglones vacíos + 1 clonado (TOTAL_FORMS=5)
+        datos = {"fecha": "2026-12-16", "vigencia_dias": 30, "kilometraje": 60000,
+                 "renglones-TOTAL_FORMS": 5, "renglones-INITIAL_FORMS": 0}
+        filas = [("mano_obra", "Front brake pads, rotors & wear sensor — labor", "260"),
+                 ("parte", "Front brake pads, rotors & wear sensor — parts & fluids", "330")]
+        for i, (tipo, desc, precio) in enumerate(filas):
+            datos.update({f"renglones-{i}-tipo": tipo, f"renglones-{i}-descripcion": desc,
+                          f"renglones-{i}-cantidad": "1", f"renglones-{i}-precio_unitario": precio})
+        for i in (2, 3):  # renglones vacíos tal como los manda el navegador
+            datos.update({f"renglones-{i}-tipo": "parte", f"renglones-{i}-cantidad": "1"})
+        datos.update({"renglones-4-tipo": "parte", "renglones-4-descripcion": "Brake cleaner",
+                      "renglones-4-cantidad": "1", "renglones-4-precio_unitario": "8"})
+        r = self.client.post(f"/presupuestos/{p.pk}/editar/", datos)
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["formset"].errors)
+        t = p.calcular_totales()
+        self.assertEqual(t["mano_obra"], Decimal("260.00"))
+        self.assertEqual(t["partes"], Decimal("338.00"))
+        self.assertEqual(t["impuesto"], Decimal("27.89"))

@@ -1,0 +1,23 @@
+<div class="tarjeta selector-cat" id="selector-cat">
+  <div class="sel-cab">
+    <div><b>Agregar servicio del catálogo</b><span class="suave">Elige un servicio y se agregan sus renglones con el precio. Puedes cambiar cualquier precio antes de guardar.</span></div>
+    <a class="btn peq sec" href="{% url 'catalogo' %}" target="_blank" rel="noopener">Ver catálogo completo</a>
+  </div>
+  <div class="sel-fila">
+    <div class="buscador sel-buscar"><svg class="ic"><use href="#i-buscar"/></svg>
+      <input type="text" id="cat-q" placeholder="Busca o elige: aceite, frenos, diagnóstico, alternador…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cat-lista">
+      <div class="sel-lista" id="cat-lista" role="listbox" hidden></div>
+    </div>
+    <button type="button" class="btn sec" id="cat-nuevo-btn"><svg class="ic"><use href="#i-mas"/></svg>Servicio nuevo</button>
+  </div>
+  <div class="sel-aviso" id="cat-aviso" role="status" hidden></div>
+</div>
+{{ formset.management_form }}{{ formset.non_form_errors }}
+<table id="renglones" data-prefijo="{{ formset.prefix }}"><thead><tr><th>Tipo</th><th>Descripción</th><th>No. parte</th><th>Cant./horas</th><th>Precio</th><th>Quitar</th></tr></thead>
+<tbody>{% for f in formset %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<td>{{ f.tipo }}</td><td>{{ f.descripcion }}{{ f.descripcion.errors }}</td><td>{{ f.numero_parte }}</td><td>{{ f.cantidad }}</td><td>{{ f.precio_unitario }}{{ f.precio_unitario.errors }}</td><td>{{ f.DELETE }}</td></tr>{% endfor %}</tbody>
+</table>
+<template id="renglon-vacio"><tr>{% with f=formset.empty_form %}{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<td>{{ f.tipo }}</td><td>{{ f.descripcion }}</td><td>{{ f.numero_parte }}</td><td>{{ f.cantidad }}</td><td>{{ f.precio_unitario }}</td><td>{{ f.DELETE }}</td>{% endwith %}</tr></template>
+<div class="acciones" style="margin:8px 0 4px"><button type="button" class="btn peq sec" id="renglon-btn"><svg class="ic"><use href="#i-mas"/></svg>Renglón vacío</button>
+<span class="suave" id="suma-renglones"></span></div>

@@ -275,7 +275,9 @@ def orden_editar(request, pk):
         if "facturar" in request.POST:
             return facturar_orden(request, orden)
         return redirect(orden)
-    return render(request, "taller/orden_editar.html", {"orden": orden, "form": form, "formset": formset})
+    return render(request, "taller/orden_editar.html", {"orden": orden, "form": form, "formset": formset,
+                                                        "catalogo": catalogo_para_editor(),
+        "categorias_catalogo": ServicioCatalogo.CATEGORIAS})
 
 
 @login_required
@@ -338,7 +340,9 @@ def presupuesto_editar(request, pk):
         return redirect(p)
     from .fotos import MAX_FOTOS
     return render(request, "taller/presupuesto_editar.html", {
-        "p": p, "form": form, "formset": formset, "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS})
+        "p": p, "form": form, "formset": formset, "fotos": p.fotos.defer("imagen", "miniatura"), "max_fotos": MAX_FOTOS,
+        "catalogo": catalogo_para_editor(),
+        "categorias_catalogo": ServicioCatalogo.CATEGORIAS})
 
 
 @login_required
@@ -693,3 +697,53 @@ def usuario_editar(request, pk):
             messages.success(request, f"Contraseña de {u.username} actualizada.")
             return redirect("usuarios")
     return render(request, "taller/config_usuario.html", {"form": form, "u": u, "seccion": "usuarios"})
+
+
+# ------------------------------------------------------------- Catálogo de servicios con precio
+
+from .forms import ServicioCatalogoForm  # noqa: E402
+from .models import ServicioCatalogo  # noqa: E402
+
+
+def catalogo_para_editor():
+    """Servicios activos que se ofrecen al armar presupuestos y órdenes."""
+    servicios = sorted(ServicioCatalogo.objects.filter(activo=True), key=lambda s: (s.orden_categoria, s.nombre))
+    return [s.como_dict() for s in servicios]
+
+
+@login_required
+def catalogo(request, pk=None):
+    servicio = get_object_or_404(ServicioCatalogo, pk=pk) if pk else None
+    puede_editar = request.user.is_staff
+    form = ServicioCatalogoForm(request.POST or None, instance=servicio) if puede_editar else None
+    if request.method == "POST":
+        if not puede_editar:
+            messages.error(request, "Solo un administrador puede cambiar el catálogo.")
+            return redirect("catalogo")
+        if form.is_valid():
+            s = form.save()
+            messages.success(request, f"“{s.nombre}” guardado en el catálogo.")
+            return redirect("catalogo")
+    servicios = list(ServicioCatalogo.objects.select_related("tipo_servicio"))
+    grupos = []
+    for clave, nombre in ServicioCatalogo.CATEGORIAS:
+        lista = [s for s in servicios if s.categoria == clave]
+        if lista:
+            grupos.append({"clave": clave, "nombre": nombre, "servicios": lista})
+    return render(request, "taller/catalogo.html", {
+        "grupos": grupos, "form": form, "servicio": servicio, "puede_editar": puede_editar,
+        "total": len(servicios), "activos": sum(s.activo for s in servicios)})
+
+
+@login_required
+@require_POST
+def catalogo_agregar(request):
+    """Alta rápida desde la pantalla de presupuesto u orden (responde JSON)."""
+    datos = request.POST.copy()
+    datos.setdefault("activo", "on")
+    form = ServicioCatalogoForm(datos)
+    form.fields["tipo_servicio"].required = False
+    if form.is_valid():
+        s = form.save()
+        return JsonResponse({"ok": True, "servicio": s.como_dict()})
+    return JsonResponse({"ok": False, "errores": {k: [str(e) for e in v] for k, v in form.errors.items()}}, status=400)

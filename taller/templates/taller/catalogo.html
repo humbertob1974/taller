@@ -1,0 +1,56 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>Catálogo de servicios</h1>
+<p class="suave">Precios sugeridos en dólares. Al armar un presupuesto u orden, eliges el servicio y se agregan solos los renglones de mano de obra (sin tax) y partes (con tax del {{ conf.tasa_sales_tax|floatformat:"-3" }}%).</p>
+<div class="cat-layout{% if not puede_editar %} solo{% endif %}">
+<div>
+  <div class="cat-filtros">
+    <div class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" id="cat-buscar" placeholder="Buscar servicio… (ej. frenos, aceite, alternador)" autocomplete="off"></div>
+    <span class="suave">{{ activos }} activos de {{ total }}</span>
+  </div>
+  <div class="chips" id="cat-chips"><button type="button" class="chip activo" data-cat="">Todos</button>{% for g in grupos %}<button type="button" class="chip" data-cat="{{ g.clave }}">{{ g.nombre }}</button>{% endfor %}</div>
+  {% for g in grupos %}
+  <section class="cat-grupo" data-cat="{{ g.clave }}">
+    <h2>{{ g.nombre }} <span class="etq">{{ g.servicios|length }}</span></h2>
+    <table class="cat-tabla">
+      <tr><th>Servicio</th><th class="num">Mano de obra</th><th class="num">Partes</th><th class="num">Total</th>{% if puede_editar %}<th></th>{% endif %}</tr>
+      {% for s in g.servicios %}<tr class="cat-fila{% if not s.activo %} inactivo{% endif %}" data-busca="{{ s.nombre|lower }} {{ s.nombre_en|lower }} {{ g.nombre|lower }}">
+        <td><strong>{{ s.nombre }}</strong>{% if not s.activo %} <span class="etq facturada">Inactivo</span>{% endif %}<br><span class="suave en">{{ s.nombre_en }}</span>{% if s.tipo_servicio %}<br><span class="liga"><svg class="ic"><use href="#i-campana"/></svg>Programa recordatorio: {{ s.tipo_servicio }}</span>{% endif %}{% if s.notas %}<br><span class="suave">{{ s.notas }}</span>{% endif %}</td>
+        <td class="num">${{ s.precio_mano_obra }}</td><td class="num">{% if s.precio_partes %}${{ s.precio_partes }}{% else %}<span class="suave">—</span>{% endif %}</td>
+        <td class="num"><span class="precio">${{ s.precio_total }}</span></td>
+        {% if puede_editar %}<td class="num"><a class="btn peq sec" href="{% url 'catalogo_editar' s.pk %}">Editar</a></td>{% endif %}
+      </tr>{% endfor %}
+    </table>
+  </section>
+  {% empty %}<p class="tarjeta suave">El catálogo está vacío.</p>{% endfor %}
+  <p class="suave" id="cat-vacio" hidden>No hay servicios que coincidan. {% if puede_editar %}Agrégalo con el formulario.{% endif %}</p>
+</div>
+{% if puede_editar %}
+<form method="post" class="tarjeta cat-form" id="form-servicio">{% csrf_token %}
+  <div class="seccion-form">{% if servicio %}Editar servicio{% else %}Nuevo servicio{% endif %}</div>
+  {{ form.non_field_errors }}
+  {% for campo in form %}{% include "taller/_campo.html" %}{% endfor %}
+  <div class="acciones" style="margin-bottom:0"><button class="btn">Guardar</button>{% if servicio %}<a class="btn sec" href="{% url 'catalogo' %}">Cancelar</a>{% endif %}</div>
+</form>
+{% endif %}
+</div>
+<script>
+(function(){
+  const q=document.getElementById('cat-buscar'), chips=document.querySelectorAll('#cat-chips .chip');
+  let cat='';
+  const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  function filtrar(){
+    const ws=norm(q.value.trim()).split(/\s+/).filter(Boolean); let hay=0;
+    document.querySelectorAll('.cat-grupo').forEach(g=>{
+      let n=0;
+      g.querySelectorAll('.cat-fila').forEach(f=>{const ok=(!cat||g.dataset.cat===cat)&&ws.every(w=>norm(f.dataset.busca).includes(w));f.hidden=!ok;n+=ok;});
+      g.hidden=!n; hay+=n;
+    });
+    document.getElementById('cat-vacio').hidden=!!hay;
+  }
+  q.addEventListener('input',filtrar);
+  chips.forEach(c=>c.addEventListener('click',()=>{chips.forEach(x=>x.classList.remove('activo'));c.classList.add('activo');cat=c.dataset.cat;filtrar();}));
+  {% if servicio %}document.getElementById('form-servicio').scrollIntoView({block:'start'});{% endif %}
+})();
+</script>
+{% endblock %}
