@@ -35,7 +35,7 @@
 <h2>Últimas facturas <a class="btn peq sec" href="{% url 'facturas' %}">Ver todas</a></h2>
 <table><tr><th>Folio</th><th>Cliente</th><th class="num">Total</th><th>Pago</th></tr>
 {% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a><br><span class="suave">{{ f.fecha|date:"d/m/Y" }}</span></td><td>{{ f.orden.vehiculo.cliente }}</td>
-<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td></tr>
+<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% if f.fecha_pago or f.metodo_pago %}<br><span class="suave">{{ f.fecha_pago|date:"d/m/Y" }}{% if f.fecha_pago and f.metodo_pago %} · {% endif %}{{ f.get_metodo_pago_display }}</span>{% endif %}{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="4" class="suave">Aún no hay facturas.</td></tr>{% endfor %}</table>
 </div>
 </div>

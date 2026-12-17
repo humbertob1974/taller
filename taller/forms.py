@@ -78,6 +78,7 @@ class PagoForm(forms.ModelForm):
         model = Factura
         fields = ["pagada", "metodo_pago", "fecha_pago"]
         widgets = {"fecha_pago": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+        labels = {"pagada": "Pagada", "metodo_pago": "Método de pago", "fecha_pago": "Fecha de pago"}
 
 
 class PromocionForm(forms.ModelForm):

@@ -513,6 +513,8 @@ def factura_detalle(request, pk):
         f.aplicar_comision()
         if f.pagada and not f.fecha_pago:
             f.fecha_pago = timezone.localdate()
+        elif not f.pagada:
+            f.fecha_pago = None
         f.save()
         messages.success(request, "Pago registrado.")
         return redirect(f)
