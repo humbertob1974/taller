@@ -26,6 +26,13 @@
   const norm=t=>(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let activo=-1, visibles=[];
+  // Cambios sin guardar: se avisa antes de salir de la pantalla para no perder renglones.
+  const principal=tabla.closest('form'); let enviando=false;
+  const marcar=()=>{principal.dataset.cambios='1';};
+  const alCambiar=e=>{if(e.target.id!=='cat-q')marcar();};
+  principal.addEventListener('input',alCambiar);principal.addEventListener('change',alCambiar);
+  principal.addEventListener('submit',()=>{enviando=true;});
+  window.addEventListener('beforeunload',e=>{if(principal.dataset.cambios==='1'&&!enviando){e.preventDefault();e.returnValue='';}});
 
   function campo(fila,n){return fila.querySelector('[name$="-'+n+'"]');}
   function filaLibre(){
@@ -48,7 +55,7 @@
     if(pa>0){const f=llenar('parte',s.nombre_en+' — parts & fluids',1,pa);primera=primera||f;}
     if(s.tipo_servicio){const c=document.querySelector('input[name="servicios"][value="'+s.tipo_servicio+'"]');if(c)c.checked=true;}
     aviso.innerHTML='<b>Agregado:</b> '+esc(s.nombre)+' · '+dinero(s.total)+(s.tipo_servicio&&document.querySelector('input[name="servicios"]')?' · se marcó su servicio programado':'')+' <span class="suave">— recuerda guardar.</span>';
-    aviso.hidden=false;sumar();
+    aviso.hidden=false;sumar();marcar();
     primera.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
   function pintar(){

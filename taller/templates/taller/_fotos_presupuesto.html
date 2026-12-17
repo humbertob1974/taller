@@ -58,12 +58,29 @@
     const archivos = [...inp.files]; if(!archivos.length) return;
     const nota = form.nota.value.trim(); let errores = [];
     prog.hidden = false; form.classList.add("ocupado");
+    // Si hay renglones o datos sin guardar en el presupuesto, se guardan antes de recargar la página;
+    // si no, se perderían al subir las fotos.
+    const principal = document.getElementById("renglones")?.closest("form");
+    let guardado = true;
+    if(principal && principal.dataset.cambios === "1"){
+      texto.textContent = "Guardando el presupuesto…";
+      try{
+        const r = await fetch(principal.action || location.pathname, {method:"POST", body:new FormData(principal)});
+        guardado = r.ok && r.redirected;
+      }catch(e){ guardado = false; }
+      if(guardado){ principal.dataset.cambios = ""; }
+    }
     for(let i = 0; i < archivos.length; i++){
       texto.textContent = `Preparando y subiendo foto ${i+1} de ${archivos.length}…`;
       errores = errores.concat(await enviar(await reducir(archivos[i]), nota, i, archivos.length));
     }
     barra.style.width = "100%";
     if(errores.length){ alert("Algunas fotos no se subieron:\n\n" + errores.join("\n")); }
+    if(!guardado){
+      prog.hidden = true; form.classList.remove("ocupado");
+      alert("Las fotos se subieron, pero el presupuesto no se pudo guardar. Revisa los renglones y presiona Guardar; las fotos aparecerán al guardar.");
+      return;
+    }
     location.hash = "fotos"; location.reload();
   }));
   document.querySelectorAll(".form-nota").forEach(f => f.addEventListener("submit", async ev => {
