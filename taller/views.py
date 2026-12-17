@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import mensajeria
-from .factura_pdf import generar_pdf, generar_pdf_presupuesto
+from .factura_pdf import generar_pdf, generar_pdf_orden, generar_pdf_presupuesto
 from .forms import (ClienteForm, OrdenForm, PagoForm, PresupuestoForm, PromocionForm, RenglonFormSet,
                     RenglonPresupuestoFormSet, VehiculoForm)
 from .models import (Cliente, Factura, FotoPresupuesto, Mensaje, OrdenServicio, Presupuesto, Promocion,
@@ -284,6 +284,14 @@ def orden_editar(request, pk):
 def orden_detalle(request, pk):
     orden = get_object_or_404(OrdenServicio.objects.select_related("vehiculo__cliente"), pk=pk)
     return render(request, "taller/orden_detalle.html", {"orden": orden, "t": orden.calcular_totales()})
+
+
+@login_required
+def orden_pdf(request, pk):
+    orden = get_object_or_404(OrdenServicio.objects.select_related("vehiculo__cliente"), pk=pk)
+    resp = HttpResponse(generar_pdf_orden(orden), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="Repair-Order-{orden.folio}.pdf"'
+    return resp
 
 
 def facturar_orden(request, orden):

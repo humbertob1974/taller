@@ -143,6 +143,10 @@ class VistasTests(Base):
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
         self.assertEqual(self.client.get(f"/ordenes/{o.pk}/").status_code, 200)
+        self.assertContains(self.client.get(f"/ordenes/{o.pk}/"), f"/ordenes/{o.pk}/pdf/")
+        orden_pdf = self.client.get(f"/ordenes/{o.pk}/pdf/")
+        self.assertEqual(orden_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(orden_pdf.content.startswith(b"%PDF"))
         self.assertEqual(self.client.get(f"/facturas/{o.factura.pk}/").status_code, 200)
 
     def test_requiere_login(self):
