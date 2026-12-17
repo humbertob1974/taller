@@ -2,9 +2,11 @@
 {% block contenido %}
 <h1>Facturas</h1>
 <div class="acciones"><a class="btn peq {% if request.GET.pendientes %}sec{% endif %}" href="?">Todas</a><a class="btn peq {% if not request.GET.pendientes %}sec{% endif %}" href="?pendientes=1">Pendientes de pago</a></div>
-<table><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">Tax</th><th class="num">Total</th><th>Pago</th><th></th></tr>
-{% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo.cliente }}</td><td>{{ f.orden.vehiculo }}</td>
+<table><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">Tax</th><th class="num">Total</th><th>Pago</th><th>Fecha de pago</th><th>Método</th><th></th></tr>
+{% for f in facturas %}<tr><td style="white-space:nowrap"><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td style="white-space:nowrap">{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo.cliente }}</td><td>{{ f.orden.vehiculo }}</td>
 <td class="num">${{ f.impuesto|floatformat:2|intcomma }}</td><td class="num">${{ f.total|floatformat:2|intcomma }}</td>
-<td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td><td><a href="{% url 'factura_pdf' f.pk %}" target="_blank">PDF</a></td></tr>
-{% empty %}<tr><td colspan="8" class="suave">Sin facturas.</td></tr>{% endfor %}</table>
+<td>{% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente</span>{% endif %}</td>
+<td style="white-space:nowrap">{% if f.pagada and f.fecha_pago %}{{ f.fecha_pago|date:"d/m/Y" }}{% else %}<span class="suave">—</span>{% endif %}</td>
+<td>{% if f.pagada and f.metodo_pago %}{{ f.get_metodo_pago_display }}{% else %}<span class="suave">—</span>{% endif %}</td><td><a href="{% url 'factura_pdf' f.pk %}" target="_blank">PDF</a></td></tr>
+{% empty %}<tr><td colspan="10" class="suave">Sin facturas.</td></tr>{% endfor %}</table>
 {% endblock %}

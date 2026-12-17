@@ -38,7 +38,7 @@
 <h2>Facturas</h2>
 <table><tr><th>Folio</th><th>Fecha</th><th>Vehículo</th><th class="num">Total</th><th>Pago</th></tr>
 {% for f in facturas %}<tr><td><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a></td><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.orden.vehiculo }}</td>
-<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{{ f.pagada|yesno:"Pagada,Pendiente" }}</td></tr>
+<td class="num">${{ f.total|floatformat:2|intcomma }}</td><td>{% if f.pagada %}Pagada{% if f.fecha_pago %} el {{ f.fecha_pago|date:"d/m/Y" }}{% endif %}{% if f.metodo_pago %} · {{ f.get_metodo_pago_display }}{% endif %}{% else %}Pendiente{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5" class="suave">Sin facturas.</td></tr>{% endfor %}</table>
 
 <h2>Mensajes enviados</h2>

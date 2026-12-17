@@ -133,8 +133,14 @@ def generar_pdf(factura):
         elems += [Spacer(1, 4), Paragraph(
             f"<b>PAID WITH CREDIT CARD.</b> A {pct(factura.comision_pct)}% credit card processing fee "
             f"({dinero(factura.comision_tarjeta)}) was added to this invoice.", aviso), Spacer(1, 10)]
-    estado = f"PAID ({PAGO_EN.get(factura.metodo_pago, '')}, {factura.fecha_pago:%m/%d/%Y})" \
-        if factura.pagada and factura.fecha_pago else ("PAID" if factura.pagada else "BALANCE DUE")
+    if factura.pagada:
+        estado = "PAID"
+        if factura.fecha_pago:
+            estado += f" on {factura.fecha_pago:%m/%d/%Y}"
+        if factura.metodo_pago:
+            estado += f" \u2014 Payment method: {PAGO_EN.get(factura.metodo_pago, '')}"
+    else:
+        estado = "BALANCE DUE"
     elems.append(Paragraph(f"<b>Status:</b> {estado}", chico))
     if not conf.gravar_mano_obra:
         elems.append(Paragraph("Repair labor is separately stated and is not subject to Texas sales tax.", chico))
@@ -155,9 +161,12 @@ def generar_pdf(factura):
         canvas.roundRect(-190, -62, 380, 124, 18, stroke=1, fill=0)
         canvas.setFont("Helvetica-Bold", 110)
         canvas.drawCentredString(0, -38, "PAID")
-        if factura.fecha_pago:
+        detalle = " \u00b7 ".join(x for x in [
+            f"{factura.fecha_pago:%m/%d/%Y}" if factura.fecha_pago else "",
+            PAGO_EN.get(factura.metodo_pago, "").upper()] if x)
+        if detalle:
             canvas.setFont("Helvetica-Bold", 14)
-            canvas.drawCentredString(0, -56, f"{factura.fecha_pago:%m/%d/%Y}")
+            canvas.drawCentredString(0, -56, detalle)
         canvas.restoreState()
 
     doc.build(elems, onFirstPage=sello, onLaterPages=sello)

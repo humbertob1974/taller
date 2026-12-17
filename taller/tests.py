@@ -499,3 +499,28 @@ class IdiomaClienteTests(Base):
         self.assertRedirects(r, url + "?gracias=comentario&lang=es#respond", fetch_redirect_response=False)
         self.assertContains(self.client.get(url + "?gracias=comentario&lang=es"), "Recibimos su mensaje")
         self.assertContains(self.client.get(url + "?lang=en"), "Approve estimate")
+
+
+class FechaPagoTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe2", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe2", password="clave-segura-123")
+        self.f = self.orden().facturar()
+
+    def test_lista_muestra_fecha_y_metodo_de_pago(self):
+        from datetime import date
+        self.f.pagada, self.f.metodo_pago, self.f.fecha_pago = True, "efectivo", date(2026, 12, 16)
+        self.f.save()
+        r = self.client.get("/facturas/")
+        self.assertContains(r, "16/12/2026")
+        self.assertContains(r, "Efectivo")
+
+    def test_desmarcar_pagada_borra_fecha(self):
+        url = self.f.get_absolute_url()
+        self.client.post(url, {"pagada": "on", "metodo_pago": "efectivo", "fecha_pago": ""})
+        self.f.refresh_from_db()
+        self.assertEqual(self.f.fecha_pago, timezone.localdate())
+        self.client.post(url, {"metodo_pago": "efectivo", "fecha_pago": "2026-12-16"})
+        self.f.refresh_from_db()
+        self.assertIsNone(self.f.fecha_pago)

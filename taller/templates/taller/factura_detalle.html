@@ -1,12 +1,13 @@
 {% extends "taller/base.html" %}{% load humanize %}
 {% block contenido %}
-<h1>Factura {{ f.folio }} {% if f.pagada %}<span class="etq enviado">Pagada</span>{% else %}<span class="etq simulado">Pendiente de pago</span>{% endif %}</h1>
+<h1>Factura {{ f.folio }} {% if f.pagada %}<span class="etq enviado">Pagada{% if f.fecha_pago %} el {{ f.fecha_pago|date:"d/m/Y" }}{% endif %}</span>{% else %}<span class="etq simulado">Pendiente de pago</span>{% endif %}</h1>
 <div class="acciones"><a class="btn" href="{% url 'factura_pdf' f.pk %}" target="_blank">Ver / descargar PDF</a>
 <form method="post" action="{% url 'factura_enviar' f.pk %}">{% csrf_token %}<button class="btn sec">Enviar por correo al cliente</button></form>
 <a class="btn sec" href="{{ orden.get_absolute_url }}">Ver orden {{ orden.folio }}</a></div>
 <div class="dos">
 <div class="tarjeta"><dl>
 <dt>Fecha</dt><dd>{{ f.fecha|date:"d/m/Y" }}</dd>
+{% if f.pagada %}<dt>Fecha de pago</dt><dd>{{ f.fecha_pago|date:"d/m/Y"|default:"—" }}{% if f.metodo_pago %} · {{ f.get_metodo_pago_display }}{% endif %}</dd>{% endif %}
 <dt>Cliente</dt><dd><a href="{{ orden.cliente.get_absolute_url }}">{{ orden.cliente }}</a></dd>
 <dt>Vehículo</dt><dd>{{ orden.vehiculo }} · VIN {{ orden.vehiculo.vin }}</dd>
 <dt>Partes</dt><dd>${{ f.subtotal_partes|floatformat:2|intcomma }}</dd>
