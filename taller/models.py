@@ -227,6 +227,60 @@ class TipoServicio(models.Model):
         return self.nombre
 
 
+# ---------------------------------------------------------------------------
+# Catálogo de servicios con precio (para presupuestos y órdenes)
+# ---------------------------------------------------------------------------
+class ServicioCatalogo(models.Model):
+    CATEGORIAS = [
+        ("mantenimiento", "Mantenimiento"),
+        ("frenos", "Frenos"),
+        ("diagnostico", "Diagnóstico y eléctrico"),
+        ("motor", "Motor"),
+        ("enfriamiento", "Enfriamiento y A/C"),
+        ("transmision", "Transmisión y tracción"),
+        ("suspension", "Suspensión y dirección"),
+        ("llantas", "Llantas y alineación"),
+        ("inspeccion", "Inspecciones"),
+        ("otros", "Otros"),
+    ]
+    categoria = models.CharField("Categoría", max_length=20, choices=CATEGORIAS, default="mantenimiento")
+    nombre = models.CharField("Nombre (español)", max_length=120, unique=True)
+    nombre_en = models.CharField("Nombre en inglés", max_length=160,
+                                 help_text="Así aparece en el presupuesto y la factura del cliente.")
+    precio_mano_obra = models.DecimalField("Mano de obra (USD)", max_digits=10, decimal_places=2, default=0,
+                                           help_text="Sin sales tax en Texas.")
+    precio_partes = models.DecimalField("Partes y fluidos (USD)", max_digits=10, decimal_places=2, default=0,
+                                        help_text="Estimado; paga sales tax. Deja 0 si el servicio no lleva partes.")
+    notas = models.CharField("Notas internas", max_length=200, blank=True)
+    tipo_servicio = models.ForeignKey(TipoServicio, on_delete=models.SET_NULL, null=True, blank=True,
+                                      verbose_name="Servicio programado ligado",
+                                      help_text="Al usarlo en una orden se marca este servicio para el próximo recordatorio.")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["categoria", "nombre"]
+        verbose_name = "servicio del catálogo"
+        verbose_name_plural = "catálogo de servicios"
+
+    def __str__(self):
+        return self.nombre
+
+    @property
+    def precio_total(self):
+        return redondear((self.precio_mano_obra or 0) + (self.precio_partes or 0))
+
+    def como_dict(self):
+        return {"id": self.pk, "nombre": self.nombre, "nombre_en": self.nombre_en, "categoria": self.categoria,
+                "categoria_nombre": self.get_categoria_display(), "mano_obra": str(self.precio_mano_obra),
+                "partes": str(self.precio_partes), "total": str(self.precio_total),
+                "tipo_servicio": self.tipo_servicio_id, "orden_cat": self.orden_categoria}
+
+    @property
+    def orden_categoria(self):
+        claves = [c for c, _ in self.CATEGORIAS]
+        return claves.index(self.categoria) if self.categoria in claves else len(claves)
+
+
 def calcular_totales(renglones, cliente, aplicar_descuento=True):
     """Desglose de partes, mano de obra, descuento recurrente y sales tax (órdenes y presupuestos)."""
     conf = Configuracion.actual()

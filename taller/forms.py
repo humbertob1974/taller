@@ -2,7 +2,7 @@ from django import forms
 from django.forms import inlineformset_factory
 
 from .models import (Cliente, Factura, OrdenServicio, Presupuesto, Promocion, RenglonOrden, RenglonPresupuesto,
-                     TipoServicio, Vehiculo)
+                     ServicioCatalogo, TipoServicio, Vehiculo)
 
 
 class ClienteForm(forms.ModelForm):
@@ -130,3 +130,24 @@ class UsuarioForm(UserCreationForm):
 
 class ClaveForm(SetPasswordForm):
     pass
+
+
+class ServicioCatalogoForm(forms.ModelForm):
+    class Meta:
+        model = ServicioCatalogo
+        fields = ["categoria", "nombre", "nombre_en", "precio_mano_obra", "precio_partes", "tipo_servicio", "notas",
+                  "activo"]
+        widgets = {"precio_mano_obra": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+                   "precio_partes": forms.NumberInput(attrs={"step": "0.01", "min": "0"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tipo_servicio"].empty_label = "— Ninguno —"
+        self.fields["tipo_servicio"].required = False
+
+    def clean(self):
+        datos = super().clean()
+        for campo in ("precio_mano_obra", "precio_partes"):
+            if datos.get(campo) is not None and datos[campo] < 0:
+                self.add_error(campo, "No puede ser negativo.")
+        return datos
