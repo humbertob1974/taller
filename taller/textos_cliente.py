@@ -63,3 +63,51 @@ TEXTOS = {
 
 def textos(idioma):
     return TEXTOS.get(idioma, TEXTOS["en"])
+
+
+TEXTOS_HISTORIAL = {
+    "en": {
+        "lang": "en", "otro_idioma": "es", "otro_idioma_nombre": "Español",
+        "title": "Service history", "subtitle": "Complete record of the service performed on this vehicle",
+        "owner": "Owner", "vehicle": "Vehicle", "plate": "Plate", "engine": "Engine", "odometer": "Odometer",
+        "visits": "Service visits", "first_visit": "First visit", "last_visit": "Last visit",
+        "last_odometer": "Last recorded odometer", "invested": "Total invested", "photos": "Photos",
+        "download_pdf": "Download / print PDF", "call": "Call", "email_us": "Email us",
+        "upcoming": "Upcoming maintenance", "service": "Service", "due": "Due", "or": "or",
+        "record": "Service record", "repair_order": "Repair order", "invoice": "Invoice",
+        "concern": "Customer concern", "diagnosis": "Diagnosis", "work": "Work performed",
+        "parts_labor": "Parts and labor", "scheduled": "Scheduled maintenance", "recommended": "Recommended",
+        "parts": "Parts", "labor": "Labor", "shop_supplies": "Shop supplies", "qty": "Qty", "total": "Total",
+        "no_visits": "There are no completed services on record for this vehicle yet.",
+        "issued": "Report generated on", "enlarge": "Enlarge photo", "vehicle_photo": "Vehicle photo",
+        "close": "Close", "previous": "Previous", "next": "Next", "privacy": "Privacy", "fecha": "m/d/Y",
+        "disclaimer": "This report reflects the service records of {taller} for this vehicle. "
+                      "Work performed at other shops is not included.",
+    },
+    "es": {
+        "lang": "es", "otro_idioma": "en", "otro_idioma_nombre": "English",
+        "title": "Historial de servicio", "subtitle": "Registro completo del servicio realizado a este vehículo",
+        "owner": "Propietario", "vehicle": "Vehículo", "plate": "Placas", "engine": "Motor", "odometer": "Odómetro",
+        "visits": "Visitas de servicio", "first_visit": "Primera visita", "last_visit": "Última visita",
+        "last_odometer": "Último odómetro registrado", "invested": "Total invertido", "photos": "Fotos",
+        "download_pdf": "Descargar / imprimir PDF", "call": "Llamar al", "email_us": "Escríbenos",
+        "upcoming": "Próximos mantenimientos", "service": "Servicio", "due": "Vence", "or": "o",
+        "record": "Registro de servicios", "repair_order": "Orden de servicio", "invoice": "Factura",
+        "concern": "Motivo de la visita", "diagnosis": "Diagnóstico", "work": "Trabajo realizado",
+        "parts_labor": "Partes y mano de obra", "scheduled": "Mantenimiento programado", "recommended": "Recomendado",
+        "parts": "Partes", "labor": "Mano de obra", "shop_supplies": "Consumibles", "qty": "Cant.", "total": "Total",
+        "no_visits": "Todavía no hay servicios terminados registrados para este vehículo.",
+        "issued": "Reporte generado el", "enlarge": "Ampliar foto", "vehicle_photo": "Foto del vehículo",
+        "close": "Cerrar", "previous": "Anterior", "next": "Siguiente", "privacy": "Privacidad", "fecha": "d/m/Y",
+        "disclaimer": "Este reporte refleja los registros de servicio de {taller} para este vehículo. "
+                      "No incluye trabajos hechos en otros talleres.",
+    },
+}
+
+
+def textos_historial(idioma):
+    from .models import Configuracion
+
+    tx = dict(TEXTOS_HISTORIAL.get(idioma, TEXTOS_HISTORIAL["en"]))
+    tx["disclaimer"] = tx["disclaimer"].format(taller=Configuracion.actual().nombre_taller)
+    return tx

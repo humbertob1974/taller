@@ -163,6 +163,8 @@ class Vehiculo(models.Model):
     fecha_kilometraje = models.DateField("Fecha de la lectura", null=True, blank=True)
     notas = models.TextField(blank=True)
     activo = models.BooleanField(default=True, help_text="Desmarcar si el cliente vendió el auto.")
+    token_historial = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
+                                       help_text="Clave secreta del enlace público del historial de servicio.")
     creado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -199,6 +201,15 @@ class Vehiculo(models.Model):
         if dias < 30 or k1 <= k0:
             return None
         return (k1 - k0) / dias
+
+    def ordenes_historial(self, solo_terminadas=False):
+        """Visitas del historial de servicio, de la más reciente a la más antigua (sin canceladas).
+        Para el cliente (solo_terminadas) se muestran solo las órdenes terminadas o facturadas."""
+        estatus = ([OrdenServicio.TERMINADA, OrdenServicio.FACTURADA] if solo_terminadas
+                   else [e for e, _ in OrdenServicio.ESTATUS if e != OrdenServicio.CANCELADA])
+        return (self.ordenes.filter(estatus__in=estatus)
+                .select_related("factura", "presupuesto")
+                .prefetch_related("renglones", "servicios"))
 
     def kilometraje_estimado(self, hoy=None):
         hoy = hoy or timezone.localdate()
@@ -364,6 +375,14 @@ class OrdenServicio(models.Model):
     def calcular_totales(self):
         """Devuelve el desglose de la orden según las reglas de impuesto de la configuración."""
         return calcular_totales(self.renglones.all(), self.cliente, self.aplicar_descuento_recurrente)
+
+    def fotos_historial(self):
+        """Fotos de la visita: las de la orden y las del presupuesto del que salió (sin los bytes de la imagen)."""
+        fotos = [("o", f) for f in self.fotos.defer("imagen", "miniatura")]
+        p = getattr(self, "presupuesto", None)
+        if p:
+            fotos += [("e", f) for f in p.fotos.defer("imagen", "miniatura")]
+        return fotos
 
     @transaction.atomic
     def facturar(self):
@@ -574,6 +593,31 @@ class FotoPresupuesto(models.Model):
         return round(len(self.imagen or b"") / 1024)
 
 
+class FotoOrden(models.Model):
+    """Foto del trabajo dentro de una orden de servicio (antes, durante o después). Igual que las fotos del
+    presupuesto: se guarda comprimida en la base de datos y forma parte del historial del vehículo."""
+    orden = models.ForeignKey(OrdenServicio, on_delete=models.CASCADE, related_name="fotos")
+    imagen = models.BinaryField()
+    miniatura = models.BinaryField()
+    ancho = models.PositiveIntegerField(default=0)
+    alto = models.PositiveIntegerField(default=0)
+    nota = models.CharField("Nota para el cliente", max_length=300, blank=True,
+                            help_text="Qué se ve en la foto. Aparece en el historial del cliente (en inglés).")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "foto de orden"
+        verbose_name_plural = "fotos de órdenes"
+
+    def __str__(self):
+        return f"Foto {self.pk} de {self.orden.folio}"
+
+    @property
+    def peso_kb(self):
+        return round(len(self.imagen or b"") / 1024)
+
+
 # ---------------------------------------------------------------------------
 # Facturación (Texas: factura separada, tax sobre partes y consumibles)
 # ---------------------------------------------------------------------------
@@ -707,7 +751,7 @@ class Promocion(models.Model):
 class Mensaje(models.Model):
     CANALES = [("correo", "Correo"), ("sms", "SMS"), ("whatsapp", "WhatsApp")]
     TIPOS = [("recordatorio", "Recordatorio"), ("promocion", "Promoción"), ("factura", "Factura"),
-             ("presupuesto", "Presupuesto"), ("otro", "Otro")]
+             ("presupuesto", "Presupuesto"), ("historial", "Historial de servicio"), ("otro", "Otro")]
     ESTATUS = [("enviado", "Enviado"), ("simulado", "Simulado (sin proveedor)"), ("error", "Error")]
     cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="mensajes")
     canal = models.CharField(max_length=10, choices=CANALES)

@@ -138,7 +138,7 @@ ul.check label{font-weight:500;display:inline;margin:0}
 .boton-foto.principal{background:var(--azul);border:1.5px solid var(--azul)}.boton-foto.principal svg.ic,.boton-foto.principal b,.boton-foto.principal small{color:#fff}
 .boton-foto.principal:hover{background:var(--azul-osc)}
 .nota-subida{margin:0!important}
-.progreso{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--azul)}
+.progreso{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--azul)}.progreso[hidden],.ok-nota[hidden]{display:none}
 .barra-prog{flex:1;height:8px;border-radius:99px;background:var(--azul-claro);overflow:hidden}.barra-prog i{display:block;height:100%;width:0;background:var(--azul);transition:width .2s}
 .galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-bottom:24px}
 .foto{position:relative;background:var(--panel);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);overflow:hidden}
@@ -220,7 +220,8 @@ ul.check label{font-weight:500;display:inline;margin:0}
       <a href="{% url 'inicio' %}" class="{% if u == 'inicio' %}activo{% endif %}"><svg class="ic"><use href="#i-inicio"/></svg>Inicio</a>
       <div class="grupo">Operación</div>
       <a href="{% url 'clientes' %}" class="{% if 'cliente' in u %}activo{% endif %}"><svg class="ic"><use href="#i-clientes"/></svg>Clientes</a>
-      <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u %}activo{% endif %}"><svg class="ic"><use href="#i-auto"/></svg>Vehículos</a>
+      <a href="{% url 'vehiculos' %}" class="{% if 'vehiculo' in u and 'historial' not in u %}activo{% endif %}"><svg class="ic"><use href="#i-auto"/></svg>Vehículos</a>
+      <a href="{% url 'historial_elegir' %}" class="{% if 'historial' in u %}activo{% endif %}"><svg class="ic"><use href="#i-reloj"/></svg>Historial de servicio</a>
       <a href="{% url 'presupuestos' %}" class="{% if 'presupuesto' in u %}activo{% endif %}"><svg class="ic"><use href="#i-presupuesto"/></svg>Presupuestos</a>
       <a href="{% url 'ordenes' %}" class="{% if 'orden' in u %}activo{% endif %}"><svg class="ic"><use href="#i-orden"/></svg>Órdenes de servicio</a>
       <a href="{% url 'facturas' %}" class="{% if 'factura' in u %}activo{% endif %}"><svg class="ic"><use href="#i-factura"/></svg>Facturas</a>

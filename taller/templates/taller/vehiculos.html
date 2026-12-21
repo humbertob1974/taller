@@ -8,6 +8,6 @@
 {% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a>{% if not v.activo %} <span class="etq cancelada">Inactivo</span>{% endif %}</td>
 <td>{{ v.chasis }} {{ v.motor }}</td><td>{{ v.vin }}</td><td>{{ v.placas }}</td><td class="num">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
 <td><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a><br><span class="suave">{{ v.cliente.telefono }}</span></td>
-<td><a class="btn peq" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Orden</a></td></tr>
+<td style="white-space:nowrap"><a class="btn peq sec" href="{% url 'vehiculo_historial' v.pk %}"><svg class="ic"><use href="#i-reloj"/></svg>Historial</a> <a class="btn peq" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Orden</a></td></tr>
 {% empty %}<tr><td colspan="7" class="suave">{% if q %}Sin resultados.{% else %}Aún no hay autos. Primero crea un cliente y luego agrégale su auto.{% endif %}</td></tr>{% endfor %}</table>
 {% endblock %}

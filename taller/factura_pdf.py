@@ -357,3 +357,207 @@ def generar_pdf_orden(orden):
 
     doc.build(elems, onFirstPage=pie, onLaterPages=pie)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Historial de servicio del vehículo (Vehicle Service History)
+# ---------------------------------------------------------------------------
+def _canvas_con_total(conf, titulo):
+    """Canvas que escribe "Page X of Y" en el pie (necesita saber el total de páginas al final)."""
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    class Lienzo(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._paginas = []
+
+        def showPage(self):
+            self._paginas.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            total = len(self._paginas)
+            for estado in self._paginas:
+                self.__dict__.update(estado)
+                self.saveState()
+                self.setStrokeColor(colors.HexColor("#d0d5dd"))
+                self.setLineWidth(0.5)
+                self.line(0.6 * inch, 0.52 * inch, letter[0] - 0.6 * inch, 0.52 * inch)
+                self.setFont("Helvetica", 7.5)
+                self.setFillColor(colors.grey)
+                self.drawString(0.6 * inch, 0.38 * inch, f"{conf.nombre_taller} · {titulo}")
+                self.drawRightString(letter[0] - 0.6 * inch, 0.38 * inch, f"Page {self._pageNumber} of {total}")
+                self.restoreState()
+                super().showPage()
+            super().save()
+
+    return Lienzo
+
+
+INTERIOR = 7.3 * inch - 16  # ancho útil dentro de la tarjeta de cada visita (menos el margen interno)
+
+
+def generar_pdf_historial(v, incluir_precios=True):
+    """Reporte profesional en inglés con todas las visitas terminadas del auto, sus trabajos, partes y fotos."""
+    from decimal import Decimal
+
+    from django.utils import timezone
+    from reportlab.platypus import CondPageBreak, KeepTogether
+
+    from .models import FotoOrden, FotoPresupuesto
+
+    conf = Configuracion.actual()
+    c = v.cliente
+    visitas = list(v.ordenes_historial(solo_terminadas=True))
+    hoy = timezone.localdate()
+    buf = BytesIO()
+    doc = _documento(buf, f"Service History {v.anio} {v.marca} {v.modelo}")
+    doc.bottomMargin = 0.75 * inch
+    st, chico, nombre = _estilos()
+    etiqueta = st["Normal"].clone("etiqueta", fontName="Helvetica-Bold", fontSize=7, leading=9,
+                                  textColor=colors.HexColor("#667085"))
+    grande = st["Normal"].clone("grande", fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=AZUL)
+    titulo_sec = st["Normal"].clone("titulo_sec", fontName="Helvetica-Bold", fontSize=11, leading=14,
+                                    textColor=colors.HexColor("#0a0a0c"), spaceBefore=4, spaceAfter=6)
+    blanco = st["Normal"].clone("blanco", fontName="Helvetica-Bold", fontSize=10, leading=12, textColor=colors.white)
+    blanco_der = blanco.clone("blanco_der", alignment=2)
+    nota_foto = chico.clone("nota_foto", fontSize=7.5, leading=9, textColor=colors.HexColor("#344054"))
+
+    fechas = [o.fecha_entrada for o in visitas]
+    elems = _encabezado(conf, "<b><font size=15>SERVICE HISTORY</font></b><br/>Vehicle maintenance report<br/>"
+                              f"Issued: {hoy:%m/%d/%Y}<br/>Service visits: <b>{len(visitas)}</b>", chico, nombre)
+
+    # Dueño y vehículo.
+    extra = " · ".join(x for x in [f"Color: {e(v.color)}" if v.color else "", f"Engine: {e(v.motor)}" if v.motor else ""] if x)
+    datos = [[
+        Paragraph("<br/>".join(x for x in ["<b>Owner</b>", e(c.nombre_completo), e(c.empresa), e(c.direccion),
+                                            e(c.telefono), e(c.correo)] if x), chico),
+        Paragraph(f"<b>Vehicle</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: <b>{v.vin}</b><br/>"
+                  f"Plate: {e(v.placas) or '—'}" + (f"<br/>{extra}" if extra else ""), chico)]]
+    tabla = Table(datos, colWidths=[3.65 * inch, 3.65 * inch])
+    tabla.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    elems += [tabla, Spacer(1, 10)]
+
+    # Resumen en cuadros.
+    kpis = [("SERVICE VISITS", str(len(visitas))),
+            ("FIRST VISIT", f"{min(fechas):%m/%d/%Y}" if fechas else "—"),
+            ("LAST VISIT", f"{max(fechas):%m/%d/%Y}" if fechas else "—"),
+            ("LAST RECORDED ODOMETER", f"{v.kilometraje:,} {conf.unidad_distancia}" if v.kilometraje else "—")]
+    if incluir_precios:
+        invertido = sum((o.factura.total for o in visitas if hasattr(o, "factura")), Decimal("0"))
+        kpis.append(("TOTAL INVESTED", dinero(invertido)))
+    ancho = 7.3 * inch / len(kpis)
+    resumen = Table([[[Paragraph(a, etiqueta), Paragraph(b, grande)] for a, b in kpis]], colWidths=[ancho] * len(kpis))
+    resumen.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f4f7fc")),
+                                 ("LINEABOVE", (0, 0), (-1, 0), 2, AZUL),
+                                 ("LINEAFTER", (0, 0), (-2, -1), 0.5, colors.HexColor("#d0d5dd")),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                                 ("LEFTPADDING", (0, 0), (-1, -1), 8), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    elems += [resumen, Spacer(1, 12)]
+
+    # Próximos mantenimientos.
+    proximos = list(v.recordatorios.filter(estatus__in=["pendiente", "enviado"]).select_related("tipo_servicio")
+                    .order_by("fecha_objetivo"))
+    if proximos:
+        filas = [["Upcoming maintenance", "Due date", "Due at"]]
+        for r in proximos:
+            filas.append([Paragraph(e(r.tipo_servicio.nombre), chico),
+                          f"{r.fecha_objetivo:%m/%d/%Y}" if r.fecha_objetivo else "—",
+                          f"{r.distancia_objetivo:,} {conf.unidad_distancia}" if r.distancia_objetivo else "—"])
+        t = Table(filas, colWidths=[4.3 * inch, 1.5 * inch, 1.5 * inch])
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0a0a0c")),
+                               ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                               ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+                               ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey),
+                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        elems += [t, Spacer(1, 14)]
+
+    elems.append(Paragraph("SERVICE RECORD", titulo_sec))
+    if not visitas:
+        elems.append(Paragraph("<i>There are no completed services on record for this vehicle yet.</i>", chico))
+
+    for o in visitas:
+        factura = o.factura if hasattr(o, "factura") else None
+        izq = f"{o.fecha_entrada:%m/%d/%Y} &nbsp;·&nbsp; Repair order {o.folio}"
+        der_partes = []
+        if o.kilometraje_entrada:
+            der_partes.append(f"{o.kilometraje_entrada:,} {conf.unidad_distancia}")
+        if factura:
+            der_partes.append(f"Invoice {factura.folio}" + (f" · {dinero(factura.total)}" if incluir_precios else ""))
+        cab = Table([[Paragraph(izq, blanco), Paragraph(" &nbsp;·&nbsp; ".join(der_partes), blanco_der)]],
+                    colWidths=[3.85 * inch, 3.45 * inch])
+        cab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), AZUL), ("LINEBELOW", (0, 0), (-1, -1), 2, CELESTE),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        cuerpo = []
+        for titulo, texto in [("Customer concern", o.queja_cliente), ("Diagnosis", o.diagnostico),
+                              ("Work performed", o.trabajo_realizado)]:
+            if texto:
+                cuerpo.append(Paragraph(f"<b>{titulo}:</b> {e(texto)}".replace("\n", "<br/>"), chico))
+        renglones = list(o.renglones.all())
+        if renglones:
+            filas = [["Type", "Description", "Part #", "Qty/Hrs"] + (["Amount"] if incluir_precios else [])]
+            for r in renglones:
+                filas.append([TIPO_CORTO[r.tipo], Paragraph(e(r.descripcion), chico), r.numero_parte, f"{r.cantidad:g}"]
+                             + ([dinero(r.importe)] if incluir_precios else []))
+            anchos = ([0.95, 3.75, 1.05, 0.6, 0.72] if incluir_precios else [0.95, 4.47, 1.05, 0.6])
+            t = Table(filas, colWidths=[a * inch for a in anchos], repeatRows=1)
+            t.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 8.5), ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                                   ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#667085")),
+                                   ("LINEBELOW", (0, 0), (-1, 0), 0.75, colors.HexColor("#0a0a0c")),
+                                   ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.lightgrey),
+                                   ("ALIGN", (3, 0), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+            cuerpo += [Spacer(1, 4), t]
+        servicios = ", ".join(s.nombre for s in o.servicios.all())
+        if servicios:
+            cuerpo += [Spacer(1, 4), Paragraph(f"<b>Scheduled maintenance:</b> {e(servicios)}", chico)]
+        if o.recomendaciones:
+            cuerpo += [Spacer(1, 2), Paragraph(f"<b><font color='#fe0016'>Recommended:</font></b> {e(o.recomendaciones)}", chico)]
+
+        # Fotos de la visita (de la orden y del presupuesto del que salió): 3 por renglón, con su nota.
+        fotos = list(FotoOrden.objects.filter(orden=o).only("miniatura", "ancho", "alto", "nota"))
+        if hasattr(o, "presupuesto"):
+            fotos += list(FotoPresupuesto.objects.filter(presupuesto=o.presupuesto).only("miniatura", "ancho", "alto", "nota"))
+        filas_fotos = []
+        if fotos:
+            col = INTERIOR / 3
+            celdas = []
+            for f in fotos:
+                k = min((col - 8) / max(f.ancho, 1), 1.6 * inch / max(f.alto, 1))
+                img = Image(BytesIO(bytes(f.miniatura)), width=f.ancho * k, height=f.alto * k)
+                celdas.append([img, Paragraph(e(f.nota), nota_foto)] if f.nota else [img])
+            filas = [celdas[i:i + 3] + [""] * (3 - len(celdas[i:i + 3])) for i in range(0, len(celdas), 3)]
+            t = Table(filas, colWidths=[col] * 3)
+            t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                                   ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+            filas_fotos = [[Spacer(1, 4), Paragraph(f"PHOTOS ({len(fotos)})", etiqueta), t]]  # una celda: el título no se separa
+
+        # Tarjeta de la visita: el encabezado azul siempre queda junto al inicio del contenido; el resto puede
+        # pasar a la siguiente página por renglones si la visita es muy larga.
+        bloque = Table([[x] for x in cuerpo + filas_fotos] or [[""]], colWidths=[7.3 * inch])
+        bloque.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#d0d5dd")),
+                                    ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                                    ("TOPPADDING", (0, 0), (-1, 0), 6), ("BOTTOMPADDING", (0, -1), (-1, -1), 7)]))
+        elems += [CondPageBreak(2.4 * inch), cab, bloque]
+        elems.append(Spacer(1, 14))
+
+    # Cierre con certificación y firma.
+    cierre = Table([[
+        Paragraph(f"This report reflects the service records of <b>{e(conf.nombre_taller)}</b> for the vehicle "
+                  f"VIN {v.vin} as of {hoy:%m/%d/%Y}. Work performed at other facilities is not included. "
+                  "Odometer readings are as recorded at the time of each visit.", chico),
+        Paragraph("<br/>______________________________<br/>Authorized signature &nbsp;&nbsp; Date", chico)]],
+        colWidths=[4.6 * inch, 2.7 * inch])
+    cierre.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                                ("LINEABOVE", (0, 0), (-1, 0), 2, CELESTE), ("TOPPADDING", (0, 0), (-1, -1), 8),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    elems += [KeepTogether([Spacer(1, 6), cierre])]
+    if conf.terminos_factura:
+        elems += [Spacer(1, 8), Paragraph(e(conf.terminos_factura), chico)]
+
+    doc.build(elems, canvasmaker=_canvas_con_total(conf, f"Service History · {v.anio} {v.marca} {v.modelo} · VIN {v.vin}"))
+    return buf.getvalue()
