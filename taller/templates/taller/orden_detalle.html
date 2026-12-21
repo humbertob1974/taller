@@ -5,7 +5,9 @@
 {% if orden.editable %}<a class="btn sec" href="{% url 'orden_editar' orden.pk %}">Editar orden</a>
 <form method="post" action="{% url 'orden_facturar' orden.pk %}">{% csrf_token %}<button class="btn verde">Cerrar orden y facturar</button></form>{% endif %}
 {% if orden.factura %}<a class="btn" href="{{ orden.factura.get_absolute_url }}">Ver factura {{ orden.factura.folio }}</a>{% endif %}
-<a class="btn sec" href="{% url 'orden_pdf' orden.pk %}" target="_blank">Imprimir</a></div>
+<a class="btn sec" href="{% url 'orden_pdf' orden.pk %}" target="_blank">Imprimir</a>
+<a class="btn sec" href="#fotos"><svg class="ic"><use href="#i-camara"/></svg>Fotos{% if fotos %} ({{ fotos|length }}){% endif %}</a>
+<a class="btn sec" href="{% url 'vehiculo_historial' orden.vehiculo.pk %}"><svg class="ic"><use href="#i-reloj"/></svg>Historial del auto</a></div>
 {% if orden.editable %}<p class="suave">Al cerrar la orden se genera la factura, se actualiza el odómetro del auto y se programan los próximos recordatorios. Después ya no se puede editar.</p>{% endif %}
 <div class="dos">
 <div class="tarjeta"><dl>
@@ -33,4 +35,5 @@
 <tr><td colspan="5" class="num">Sales tax {{ t.tasa|floatformat:"-3" }}% sobre ${{ t.base_gravable|floatformat:2|intcomma }}</td><td class="num">${{ t.impuesto|floatformat:2|intcomma }}</td></tr>
 <tr><td colspan="5" class="num"><strong>Total estimado</strong></td><td class="num"><strong>${{ t.total|floatformat:2|intcomma }}</strong></td></tr>
 </table>
+{% include "taller/_fotos_orden.html" %}
 {% endblock %}

@@ -612,3 +612,112 @@ class CatalogoServiciosTests(Base):
         self.assertEqual(t["mano_obra"], Decimal("260.00"))
         self.assertEqual(t["partes"], Decimal("338.00"))
         self.assertEqual(t["impuesto"], Decimal("27.89"))
+
+
+class HistorialVehiculoTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123", is_staff=True)
+        self.client.login(username="jefe", password="clave-segura-123")
+        self.o1 = self.orden(fecha=date(2025, 3, 1), millas=40000)
+        self.o1.trabajo_realizado = "Replaced front brake pads"
+        self.o1.save()
+        self.f1 = self.o1.facturar()
+        self.abierta = self.orden(millas=52000)  # sigue abierta: no va al historial del cliente
+        self.abierta.trabajo_realizado = "Trabajo pendiente secreto"
+        self.abierta.save()
+
+    def test_fotos_en_la_orden(self):
+        r = self.client.post(f"/ordenes/{self.o1.pk}/fotos/", {"fotos": [_imagen()], "nota": "New pads installed"})
+        self.assertRedirects(r, f"/ordenes/{self.o1.pk}/#fotos", fetch_redirect_response=False)
+        foto = self.o1.fotos.get()
+        self.assertEqual(foto.nota, "New pads installed")
+        self.assertContains(self.client.get(f"/ordenes/{self.o1.pk}/"), "Fotos del trabajo")
+        self.assertContains(self.client.get(f"/ordenes/{self.abierta.pk}/editar/"), "Tomar foto")
+        self.assertEqual(self.client.get(f"/ordenes/fotos/{foto.pk}/mini/")["Content-Type"], "image/jpeg")
+        self.client.post(f"/ordenes/fotos/{foto.pk}/nota/", {"nota": "After repair"})
+        foto.refresh_from_db()
+        self.assertEqual(foto.nota, "After repair")
+        self.client.post(f"/ordenes/fotos/{foto.pk}/borrar/")
+        self.assertFalse(self.o1.fotos.exists())
+
+    def test_pantalla_pdf_y_pagina_publica(self):
+        from .models import FotoPresupuesto, Presupuesto
+        self.client.post(f"/ordenes/{self.o1.pk}/fotos/", {"fotos": [_imagen()], "nota": "New pads installed"})
+        p = Presupuesto.objects.create(vehiculo=self.v, orden=self.o1, estatus=Presupuesto.CONVERTIDO)
+        self.client.post(f"/presupuestos/{p.pk}/fotos/", {"fotos": [_imagen()], "nota": "Pads worn to 2 mm"})
+        foto_o, foto_e = self.o1.fotos.get(), FotoPresupuesto.objects.get(presupuesto=p)
+
+        interna = self.client.get(f"/vehiculos/{self.v.pk}/historial/")
+        self.assertContains(interna, "New pads installed")
+        self.assertContains(interna, "Pads worn to 2 mm")
+        self.assertContains(interna, "aún no está terminada")  # la orden abierta se ve, con aviso
+        self.assertContains(self.client.get("/historial/"), "Ver historial")
+
+        pdf = self.client.get(f"/vehiculos/{self.v.pk}/historial/pdf/")
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertIn(b"/Subtype /Image", pdf.content)
+
+        self.client.logout()
+        token = self.v.token_historial
+        pub = self.client.get(f"/vehicle-history/{token}/")
+        self.assertContains(pub, "Replaced front brake pads")
+        self.assertContains(pub, "New pads installed")
+        self.assertContains(pub, "Pads worn to 2 mm")
+        self.assertContains(pub, f"${self.f1.total:,.2f}")
+        self.assertNotContains(pub, "Trabajo pendiente secreto")
+        sin_precios = self.client.get(f"/vehicle-history/{token}/?prices=0")
+        self.assertNotContains(sin_precios, f"${self.f1.total:,.2f}")
+        self.assertContains(self.client.get(f"/vehicle-history/{token}/?lang=es"), "Historial de servicio")
+        self.assertTrue(self.client.get(f"/vehicle-history/{token}/pdf/").content.startswith(b"%PDF"))
+        self.assertEqual(self.client.get(f"/vehicle-history/{token}/photo/o/{foto_o.pk}/thumb/")["Content-Type"],
+                         "image/jpeg")
+        self.assertEqual(self.client.get(f"/vehicle-history/{token}/photo/e/{foto_e.pk}/").status_code, 200)
+        # Con otro token (otro auto) las fotos no se ven; la pantalla interna pide login.
+        otro = Vehiculo.objects.create(cliente=self.cliente, vin="WBA8E9G50GNT99999", modelo="M3", anio=2020)
+        self.assertEqual(self.client.get(f"/vehicle-history/{otro.token_historial}/photo/o/{foto_o.pk}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/vehiculos/{self.v.pk}/historial/").status_code, 302)
+
+    def test_enviar_al_cliente_y_otras_direcciones(self):
+        import json
+        from unittest import mock
+        from django.test import override_settings
+        llamadas = []
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"OK"
+
+        def falso_urlopen(req, timeout=0):
+            llamadas.append(json.loads(req.data))
+            return Resp()
+
+        url = f"/vehiculos/{self.v.pk}/historial/enviar/"
+        ajustes = dict(CORREO_CONFIGURADO=True, CORREO_ADJUNTA_ARCHIVOS=False,
+                       EMAIL_BACKEND="taller.emailjs.EmailJSBackend", EMAILJS_SERVICE_ID="svc",
+                       EMAILJS_TEMPLATE_ID="tpl", EMAILJS_PUBLIC_KEY="pub", EMAILJS_PRIVATE_KEY="priv",
+                       DEFAULT_FROM_EMAIL="22 ELEVEN <taller@gmail.com>")
+        with override_settings(**ajustes), mock.patch("taller.emailjs.urllib.request.urlopen", falso_urlopen):
+            r = self.client.post(url, {"al_cliente": "1", "otros": "malo@", "precios": "1"}, follow=True)
+            self.assertContains(r, "Revisa estas direcciones")
+            self.assertEqual(llamadas, [])
+            r = self.client.post(url, {"al_cliente": "1", "otros": "Comprador@Ejemplo.com; seguro@ejemplo.com, ana@ejemplo.com",
+                                       "nota": "For the sale of the car."}, follow=True)
+        self.assertContains(r, "Historial enviado a ana@ejemplo.com, comprador@ejemplo.com, seguro@ejemplo.com")
+        self.assertEqual([d["template_params"]["to_email"] for d in llamadas],
+                         ["ana@ejemplo.com", "comprador@ejemplo.com", "seguro@ejemplo.com"])
+        al_cliente, al_otro = llamadas[0]["template_params"], llamadas[1]["template_params"]
+        enlace = f"/vehicle-history/{self.v.token_historial}/?prices=0"  # no marcó "incluir importes"
+        self.assertIn(enlace, al_cliente["message_html"])
+        self.assertIn("Hi Ana", al_cliente["message_html"])
+        self.assertIn("For the sale of the car.", al_otro["message_html"])
+        self.assertNotIn("Hi Ana", al_otro["message_html"])
+        self.assertEqual(Mensaje.objects.filter(tipo="historial", estatus="enviado").count(), 3)
+
+    def test_sin_correo_configurado_no_finge(self):
+        from django.test import override_settings
+        with override_settings(CORREO_CONFIGURADO=False):
+            r = self.client.post(f"/vehiculos/{self.v.pk}/historial/enviar/", {"al_cliente": "1"}, follow=True)
+        self.assertContains(r, "NO se envió")
+        self.assertFalse(Mensaje.objects.filter(tipo="historial").exists())

@@ -1,0 +1,148 @@
+{% load static humanize %}<!DOCTYPE html>
+<html lang="{{ tx.lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ tx.title }} · {{ v.anio }} {{ v.marca }} {{ v.modelo }} · {{ conf.nombre_taller }}</title>
+<link rel="icon" type="image/png" href="{% static 'taller/favicon.png' %}"><link rel="apple-touch-icon" href="{% static 'taller/icono-180.png' %}">
+<style>
+:root{--azul:#0035a3;--azul-osc:#00277a;--azul-claro:#e8eefb;--celeste:#00a8ee;--rojo:#fe0016;--borde:#e4e8ef;--suave:#667085;--texto:#101828}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:var(--texto);font:15.5px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+header{position:relative;background:#0a0a0c;text-align:center;padding:24px 16px 18px}
+.idioma{position:absolute;top:14px;right:14px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);padding:7px 14px;border-radius:999px;font-weight:600;font-size:14px;text-decoration:none}.idioma:hover{background:rgba(255,255,255,.22)}
+header img{width:130px;height:auto}header .nombre{color:#fff;font-weight:700;letter-spacing:.04em;margin-top:6px;font-size:14px}
+.franja{height:4px;background:linear-gradient(90deg,var(--celeste) 0 33.3%,var(--azul) 33.3% 66.6%,var(--rojo) 66.6%)}
+.envoltura{max-width:880px;margin:0 auto;padding:22px 16px 48px}
+.tarjeta{background:#fff;border:1px solid var(--borde);border-radius:16px;box-shadow:0 1px 3px rgba(16,24,40,.06);padding:22px;margin-bottom:18px}
+h1{font-size:25px;margin:0 0 2px;letter-spacing:-.02em}h2{font-size:17px;margin:0 0 14px}
+.suave{color:var(--suave)}
+.sobre{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--celeste);margin-bottom:6px}
+.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 20px;margin-top:16px}
+.datos small,.kpi small{display:block;color:var(--suave);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--borde)}
+.kpi{background:var(--azul-claro);border-radius:12px;padding:12px 14px}.kpi b{display:block;font-size:20px;color:var(--azul);letter-spacing:-.01em;line-height:1.25}
+.acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--azul);color:#fff;border-radius:12px;padding:12px 18px;font-weight:600;text-decoration:none;flex:1;min-width:150px;text-align:center}
+.btn:hover{background:var(--azul-osc)}.btn.sec{background:#fff;color:#344054;border:1px solid #d0d5dd}.btn.sec:hover{background:#f9fafb}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #eef0f4;vertical-align:top}
+th{font-size:12px;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tipo{display:block;font-size:12px;color:var(--suave)}
+.linea{position:relative;padding-left:30px}
+.linea::before{content:"";position:absolute;left:9px;top:8px;bottom:8px;width:2px;background:linear-gradient(var(--celeste),var(--azul))}
+.visita{position:relative}
+.visita::before{content:"";position:absolute;left:-27px;top:26px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--azul)}
+.cab-visita{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--borde)}
+.fecha{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.chip{display:inline-block;background:#f2f4f7;color:#344054;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
+.chip.azul{background:var(--azul-claro);color:var(--azul)}
+.monto{font-size:19px;font-weight:800;color:var(--azul);white-space:nowrap}
+.bloque{margin:0 0 12px}.bloque small{display:block;color:var(--suave);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.bloque p{margin:0;white-space:pre-line}
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:6px}
+.foto{margin:0;border:1px solid var(--borde);border-radius:12px;overflow:hidden;background:#fff}
+.foto button{display:block;width:100%;padding:0;border:0;background:#eef0f4;cursor:zoom-in}
+.foto img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.foto figcaption{padding:8px 10px;font-size:13.5px}.foto figcaption:empty{display:none}
+.aviso{font-size:13px;color:var(--suave);margin:4px 0 0;text-align:center}
+.visor{position:fixed;inset:0;background:rgba(5,6,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:50;padding:16px}
+.visor.abierto{display:flex}.visor img{max-width:100%;max-height:78vh;border-radius:8px}
+.visor p{color:#fff;max-width:720px;text-align:center;margin:14px 0 0}
+.visor .cerrar{position:absolute;top:14px;right:16px;background:rgba(255,255,255,.15);color:#fff;border:0;width:44px;height:44px;border-radius:50%;font-size:20px;cursor:pointer}
+.visor .flecha{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);color:#fff;border:0;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer}
+.visor .ant{left:12px}.visor .sig{right:12px}
+footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
+@media(max-width:560px){.envoltura{padding:14px 10px 40px}.tarjeta{padding:18px 16px}h1{font-size:22px}.linea{padding-left:0}.linea::before,.visita::before{display:none}.galeria{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<header><a class="idioma" href="?lang={{ tx.otro_idioma }}{% if extra_url %}&amp;{{ extra_url }}{% endif %}" hreflang="{{ tx.otro_idioma }}" lang="{{ tx.otro_idioma }}">🌐 {{ tx.otro_idioma_nombre }}</a><img src="{% static 'taller/logo.png' %}" alt="{{ conf.nombre_taller }}"><div class="nombre">{{ conf.nombre_taller }}</div></header><div class="franja"></div>
+<div class="envoltura">
+
+<section class="tarjeta">
+  <div class="sobre">{{ tx.title }}</div>
+  <h1>{{ v.anio }} {{ v.marca }} {{ v.modelo }}{% if v.chasis %} <span class="suave" style="font-weight:600">({{ v.chasis }})</span>{% endif %}</h1>
+  <div class="suave">{{ tx.subtitle }}</div>
+  <div class="datos">
+    <div><small>{{ tx.owner }}</small>{{ v.cliente.nombre_completo }}</div>
+    <div><small>VIN</small>{{ v.vin }}</div>
+    {% if v.placas %}<div><small>{{ tx.plate }}</small>{{ v.placas }}</div>{% endif %}
+    {% if v.motor %}<div><small>{{ tx.engine }}</small>{{ v.motor }}</div>{% endif %}
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>{{ tx.visits }}</small><b>{{ r.visitas }}</b></div>
+    {% if r.primera %}<div class="kpi"><small>{{ tx.first_visit }}</small><b>{{ r.primera|date:tx.fecha }}</b></div>
+    <div class="kpi"><small>{{ tx.last_visit }}</small><b>{{ r.ultima|date:tx.fecha }}</b></div>{% endif %}
+    {% if v.kilometraje %}<div class="kpi"><small>{{ tx.last_odometer }}</small><b>{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</b></div>{% endif %}
+    {% if precios and r.invertido %}<div class="kpi"><small>{{ tx.invested }}</small><b>${{ r.invertido|floatformat:2|intcomma }}</b></div>{% endif %}
+  </div>
+  <div class="acciones">
+    <a class="btn" href="{% url 'historial_publico_pdf' v.token_historial %}{% if not precios %}?prices=0{% endif %}" target="_blank">{{ tx.download_pdf }}</a>
+    {% if conf.telefono %}<a class="btn sec" href="tel:{{ conf.telefono }}">{{ tx.call }} {{ conf.telefono }}</a>{% endif %}
+    {% if conf.correo %}<a class="btn sec" href="mailto:{{ conf.correo }}?subject=Service%20history%20{{ v.vin }}">{{ tx.email_us }}</a>{% endif %}
+  </div>
+</section>
+
+{% if r.proximos %}
+<section class="tarjeta">
+  <h2>{{ tx.upcoming }}</h2>
+  <table><tr><th>{{ tx.service }}</th><th class="num">{{ tx.due }}</th></tr>
+  {% for p in r.proximos %}<tr><td>{{ p.tipo_servicio }}</td><td class="num">{{ p.fecha_objetivo|date:tx.fecha }}{% if p.fecha_objetivo and p.distancia_objetivo %} {{ tx.or }} {% endif %}{% if p.distancia_objetivo %}{{ p.distancia_objetivo|intcomma }} {{ conf.unidad_distancia }}{% endif %}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<h2 style="margin:26px 4px 12px">{{ tx.record }}</h2>
+{% if visitas %}
+<div class="linea">
+{% for o in visitas %}
+<section class="tarjeta visita">
+  <div class="cab-visita">
+    <div><div class="fecha">{{ o.fecha_entrada|date:tx.fecha }}</div>
+      <div class="chips"><span class="chip azul">{{ tx.repair_order }} {{ o.folio }}</span>{% if o.kilometraje_entrada %}<span class="chip">{{ o.kilometraje_entrada|intcomma }} {{ conf.unidad_distancia }}</span>{% endif %}{% if o.factura %}<span class="chip">{{ tx.invoice }} {{ o.factura.folio }}</span>{% endif %}</div></div>
+    {% if precios and o.factura %}<div class="monto">${{ o.factura.total|floatformat:2|intcomma }}</div>{% endif %}
+  </div>
+  {% if o.queja_cliente %}<div class="bloque"><small>{{ tx.concern }}</small><p>{{ o.queja_cliente }}</p></div>{% endif %}
+  {% if o.diagnostico %}<div class="bloque"><small>{{ tx.diagnosis }}</small><p>{{ o.diagnostico }}</p></div>{% endif %}
+  {% if o.trabajo_realizado %}<div class="bloque"><small>{{ tx.work }}</small><p>{{ o.trabajo_realizado }}</p></div>{% endif %}
+  {% with rs=o.renglones.all %}{% if rs %}<div class="bloque"><small>{{ tx.parts_labor }}</small>
+    <table>{% for x in rs %}<tr><td>{{ x.descripcion }}<span class="tipo">{% if x.tipo == "parte" %}{{ tx.parts }}{% elif x.tipo == "mano_obra" %}{{ tx.labor }}{% else %}{{ tx.shop_supplies }}{% endif %}{% if x.numero_parte %} · #{{ x.numero_parte }}{% endif %}</span></td><td class="num">{{ x.cantidad|floatformat:"-2" }}</td>{% if precios %}<td class="num">${{ x.importe|floatformat:2|intcomma }}</td>{% endif %}</tr>{% endfor %}</table></div>{% endif %}{% endwith %}
+  {% if o.servicios.all %}<div class="bloque"><small>{{ tx.scheduled }}</small><p>{{ o.servicios.all|join:", " }}</p></div>{% endif %}
+  {% if o.recomendaciones %}<div class="bloque"><small>{{ tx.recommended }}</small><p>{{ o.recomendaciones }}</p></div>{% endif %}
+  {% if o.lista_fotos %}<div class="bloque"><small>{{ tx.photos }} · {{ o.lista_fotos|length }}</small>
+    <div class="galeria">{% for origen, f in o.lista_fotos %}<figure class="foto">
+      <button type="button" aria-label="{{ tx.enlarge }}"><img src="{% url 'historial_publico_foto_mini' v.token_historial origen f.pk %}" data-grande="{% url 'historial_publico_foto' v.token_historial origen f.pk %}" alt="{{ f.nota|default:tx.vehicle_photo }}" loading="lazy"></button>
+      <figcaption>{{ f.nota }}</figcaption></figure>{% endfor %}</div></div>{% endif %}
+</section>
+{% endfor %}
+</div>
+{% else %}
+<section class="tarjeta"><p class="suave" style="margin:0">{{ tx.no_visits }}</p></section>
+{% endif %}
+<p class="aviso">{{ tx.disclaimer }} {{ tx.issued }} {{ hoy|date:tx.fecha }}.</p>
+</div>
+<footer>{{ conf.nombre_taller }}{% if conf.direccion %} · {{ conf.direccion }}{% endif %} · <a href="{% url 'privacidad' %}" style="color:inherit">{{ tx.privacy }}</a></footer>
+
+<div class="visor" id="visor" role="dialog" aria-modal="true">
+  <button class="cerrar" aria-label="{{ tx.close }}">✕</button>
+  <button class="flecha ant" aria-label="{{ tx.previous }}">‹</button><button class="flecha sig" aria-label="{{ tx.next }}">›</button>
+  <img alt=""><p></p>
+</div>
+<script>
+(function(){
+  const visor = document.getElementById("visor"), img = visor.querySelector("img"), txt = visor.querySelector("p");
+  const fotos = [...document.querySelectorAll(".foto")]; let i = 0;
+  if(!fotos.length) return;
+  function mostrar(n){ i = (n + fotos.length) % fotos.length; const f = fotos[i];
+    img.src = f.querySelector("img").dataset.grande; txt.textContent = f.querySelector("figcaption").textContent; visor.classList.add("abierto"); }
+  fotos.forEach((f, n) => f.querySelector("button").addEventListener("click", () => mostrar(n)));
+  visor.querySelector(".cerrar").onclick = () => visor.classList.remove("abierto");
+  visor.addEventListener("click", e => { if(e.target === visor) visor.classList.remove("abierto"); });
+  visor.querySelector(".ant").onclick = () => mostrar(i - 1); visor.querySelector(".sig").onclick = () => mostrar(i + 1);
+  document.addEventListener("keydown", e => { if(!visor.classList.contains("abierto")) return;
+    if(e.key === "Escape") visor.classList.remove("abierto"); if(e.key === "ArrowLeft") mostrar(i - 1); if(e.key === "ArrowRight") mostrar(i + 1); });
+  let x0 = null; visor.addEventListener("touchstart", e => x0 = e.touches[0].clientX);
+  visor.addEventListener("touchend", e => { if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0;
+    if(Math.abs(dx) > 50) mostrar(i + (dx < 0 ? 1 : -1)); x0 = null; });
+})();
+</script>
+</body></html>

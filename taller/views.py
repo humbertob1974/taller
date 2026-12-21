@@ -275,7 +275,10 @@ def orden_editar(request, pk):
         if "facturar" in request.POST:
             return facturar_orden(request, orden)
         return redirect(orden)
+    from .fotos import MAX_FOTOS
     return render(request, "taller/orden_editar.html", {"orden": orden, "form": form, "formset": formset,
+                                                        "fotos": orden.fotos.defer("imagen", "miniatura"),
+                                                        "max_fotos": MAX_FOTOS,
                                                         "catalogo": catalogo_para_editor(),
         "categorias_catalogo": ServicioCatalogo.CATEGORIAS})
 
@@ -283,7 +286,10 @@ def orden_editar(request, pk):
 @login_required
 def orden_detalle(request, pk):
     orden = get_object_or_404(OrdenServicio.objects.select_related("vehiculo__cliente"), pk=pk)
-    return render(request, "taller/orden_detalle.html", {"orden": orden, "t": orden.calcular_totales()})
+    from .fotos import MAX_FOTOS
+    return render(request, "taller/orden_detalle.html", {"orden": orden, "t": orden.calcular_totales(),
+                                                         "fotos": orden.fotos.defer("imagen", "miniatura"),
+                                                         "max_fotos": MAX_FOTOS})
 
 
 @login_required
@@ -755,3 +761,269 @@ def catalogo_agregar(request):
         s = form.save()
         return JsonResponse({"ok": True, "servicio": s.como_dict()})
     return JsonResponse({"ok": False, "errores": {k: [str(e) for e in v] for k, v in form.errors.items()}}, status=400)
+
+
+# ----------------------------------------------------- Fotos de la orden
+@login_required
+@require_POST
+def orden_fotos_subir(request, pk):
+    """Fotos del trabajo (antes/después). Mismo flujo que las fotos del presupuesto."""
+    from .fotos import MAX_FOTOS, procesar
+    from .models import FotoOrden
+
+    orden = get_object_or_404(OrdenServicio, pk=pk)
+    ajax = request.headers.get("X-Requested-With") == "fetch"
+    archivos = request.FILES.getlist("fotos")
+    nota = request.POST.get("nota", "").strip()[:300]
+    errores, nuevas = [], []
+    if not archivos:
+        errores.append("No se recibió ninguna foto.")
+    for a in archivos:
+        if orden.fotos.count() >= MAX_FOTOS:
+            errores.append(f"Máximo {MAX_FOTOS} fotos por orden.")
+            break
+        try:
+            grande, mini, ancho, alto = procesar(a)
+        except ValidationError as exc:
+            errores.append(f"{a.name}: {exc.messages[0]}")
+            continue
+        nuevas.append(FotoOrden.objects.create(orden=orden, imagen=grande, miniatura=mini, ancho=ancho, alto=alto,
+                                               nota=nota))
+    if ajax:
+        return JsonResponse({"ok": not errores, "errores": errores, "subidas": len(nuevas)},
+                            status=200 if nuevas or not errores else 400)
+    for err in errores:
+        messages.error(request, err)
+    if nuevas:
+        messages.success(request, f"{len(nuevas)} foto(s) agregada(s).")
+    return redirect(reverse("orden_detalle", args=[orden.pk]) + "#fotos")
+
+
+@login_required
+def orden_foto_ver(request, foto_pk, tamano="grande"):
+    from .models import FotoOrden
+    return _respuesta_foto(get_object_or_404(FotoOrden, pk=foto_pk), tamano)
+
+
+@login_required
+@require_POST
+def orden_foto_nota(request, foto_pk):
+    from .models import FotoOrden
+
+    foto = get_object_or_404(FotoOrden.objects.defer("imagen", "miniatura"), pk=foto_pk)
+    foto.nota = request.POST.get("nota", "").strip()[:300]
+    foto.save(update_fields=["nota"])
+    if request.headers.get("X-Requested-With") == "fetch":
+        return JsonResponse({"ok": True})
+    messages.success(request, "Nota de la foto guardada.")
+    return redirect(reverse("orden_detalle", args=[foto.orden_id]) + "#fotos")
+
+
+@login_required
+@require_POST
+def orden_foto_borrar(request, foto_pk):
+    from .models import FotoOrden
+
+    foto = get_object_or_404(FotoOrden.objects.defer("imagen", "miniatura"), pk=foto_pk)
+    pk = foto.orden_id
+    foto.delete()
+    messages.success(request, "Foto eliminada.")
+    return redirect(reverse("orden_detalle", args=[pk]) + "#fotos")
+
+
+# ------------------------------------------- Historial de servicio del vehículo
+def _visitas(v, solo_terminadas):
+    """Órdenes del historial con sus fotos (de la orden y del presupuesto del que salió)."""
+    visitas = []
+    for o in v.ordenes_historial(solo_terminadas):
+        o.lista_fotos = o.fotos_historial()
+        visitas.append(o)
+    return visitas
+
+
+def _resumen(v, visitas):
+    from decimal import Decimal
+
+    fechas = [o.fecha_entrada for o in visitas]
+    return {
+        "visitas": len(visitas),
+        "primera": min(fechas) if fechas else None,
+        "ultima": max(fechas) if fechas else None,
+        "fotos": sum(len(o.lista_fotos) for o in visitas),
+        "invertido": sum((o.factura.total for o in visitas if hasattr(o, "factura")), Decimal("0")),
+        "proximos": list(v.recordatorios.filter(estatus__in=[Recordatorio.PENDIENTE, Recordatorio.ENVIADO])
+                         .select_related("tipo_servicio").order_by("fecha_objetivo")),
+    }
+
+
+@login_required
+def historial_elegir(request):
+    """Buscar un auto para ver su historial (entrada del menú lateral)."""
+    q = request.GET.get("q", "").strip()
+    qs = Vehiculo.objects.select_related("cliente")
+    if q:
+        qs = qs.filter(Q(vin__icontains=q) | Q(placas__icontains=q) | Q(modelo__icontains=q) | Q(marca__icontains=q)
+                       | Q(cliente__nombre__icontains=q) | Q(cliente__apellidos__icontains=q)
+                       | Q(cliente__telefono__icontains=q))
+    return render(request, "taller/orden_elegir.html", {"vehiculos": qs.order_by("cliente__nombre")[:100], "q": q,
+                                                        "modo": "historial_elegir"})
+
+
+@login_required
+def vehiculo_historial(request, pk):
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
+    visitas = _visitas(v, solo_terminadas=False)
+    return render(request, "taller/vehiculo_historial.html", {
+        "v": v, "visitas": visitas, "r": _resumen(v, [o for o in visitas if o.estatus in ("terminada", "facturada")]),
+        "enlace_cliente": request.build_absolute_uri(reverse("historial_publico", args=[v.token_historial])),
+        "envios": v.cliente.mensajes.filter(tipo="historial")[:10],
+    })
+
+
+def _pdf_historial(v, precios):
+    from .factura_pdf import generar_pdf_historial
+
+    resp = HttpResponse(generar_pdf_historial(v, incluir_precios=precios), content_type="application/pdf")
+    nombre = f"Service-History-{v.anio}-{v.marca}-{v.modelo}-{v.vin[-6:]}".replace(" ", "-")
+    resp["Content-Disposition"] = f'inline; filename="{nombre}.pdf"'
+    return resp
+
+
+@login_required
+def vehiculo_historial_pdf(request, pk):
+    return _pdf_historial(get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk),
+                          request.GET.get("precios") != "0")
+
+
+def _correos_extra(texto):
+    """Separa y valida las direcciones extra (coma, punto y coma, espacio o renglón)."""
+    import re
+
+    from django.core.validators import validate_email
+
+    buenos, malos = [], []
+    for c in re.split(r"[\s,;]+", texto or ""):
+        c = c.strip().strip("<>").lower()
+        if not c:
+            continue
+        try:
+            validate_email(c)
+        except ValidationError:
+            malos.append(c)
+        else:
+            if c not in buenos:
+                buenos.append(c)
+    return buenos, malos
+
+
+@login_required
+@require_POST
+def vehiculo_historial_enviar(request, pk):
+    from django.conf import settings
+
+    from .correo import construir
+    from .models import Configuracion
+
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
+    c = v.cliente
+    volver = reverse("vehiculo_historial", args=[v.pk])
+    extra, malos = _correos_extra(request.POST.get("otros", ""))
+    if malos:
+        messages.error(request, "No se envió nada. Revisa estas direcciones: " + ", ".join(malos))
+        return redirect(volver + "#enviar")
+    al_cliente = request.POST.get("al_cliente") == "1" and c.correo
+    destinos = ([c.correo.lower()] if al_cliente else []) + [x for x in extra if x != (c.correo or "").lower()]
+    if not destinos:
+        messages.error(request, "Marca al cliente o escribe al menos una dirección de correo.")
+        return redirect(volver + "#enviar")
+    if len(destinos) > 10:
+        messages.error(request, "Máximo 10 direcciones por envío.")
+        return redirect(volver + "#enviar")
+    if not settings.CORREO_CONFIGURADO:
+        messages.error(request, "El historial NO se envió: el correo del sistema todavía no está configurado. "
+                                "Ve a Configuración → Taller y facturación para ver cómo activarlo.")
+        return redirect(volver + "#enviar")
+    if not v.ordenes_historial(solo_terminadas=True).exists():
+        messages.error(request, "Este auto todavía no tiene órdenes terminadas o facturadas para enviar.")
+        return redirect(volver)
+
+    precios = request.POST.get("precios") == "1"
+    enlace = request.build_absolute_uri(reverse("historial_publico", args=[v.token_historial]))
+    if not precios:
+        enlace += "?prices=0"
+    taller = Configuracion.actual().nombre_taller
+    auto = f"{v.anio} {v.marca} {v.modelo}"
+    nota = request.POST.get("nota", "").strip()[:1000]
+    n = v.ordenes_historial(solo_terminadas=True).count()
+    cuerpo = (f"{auto} (VIN {v.vin}): {n} service visit{'s' if n != 1 else ''} on record, with the work performed, "
+              "parts installed and photos of each repair.\n\n"
+              + (f"{nota}\n\n" if nota else "")
+              + f"View, download or print the full service history here:\n{enlace}\n\n"
+              "If you have any questions, just reply to this email or give us a call.")
+    asunto = f"Service history - {auto} - {taller}"
+    enviados, fallas = [], []
+    for destino in destinos:
+        if destino == (c.correo or "").lower():
+            saludo = f"Hi {c.nombre},\n\nHere is the complete service history of your "
+        else:
+            saludo = f"Hello,\n\n{taller} is sharing the service history of the "
+        msg = construir(asunto, saludo + cuerpo, [destino], idioma="en")
+        if settings.CORREO_ADJUNTA_ARCHIVOS:
+            from .factura_pdf import generar_pdf_historial
+            msg.attach("Service-History.pdf", generar_pdf_historial(v, incluir_precios=precios), "application/pdf")
+        try:
+            msg.send()
+        except Exception as e:  # noqa: BLE001 - se muestra al usuario cualquier falla del proveedor
+            fallas.append(destino)
+            Mensaje.objects.create(cliente=c, canal="correo", tipo="historial", destino=destino, asunto=asunto,
+                                   cuerpo=msg.body, estatus="error", detalle=str(e)[:300])
+            continue
+        enviados.append(destino)
+        Mensaje.objects.create(cliente=c, canal="correo", tipo="historial", destino=destino, asunto=asunto,
+                               cuerpo=msg.body, estatus="enviado")
+    if enviados:
+        messages.success(request, "Historial enviado a " + ", ".join(enviados) + ".")
+    if fallas:
+        messages.error(request, "NO se pudo enviar a " + ", ".join(fallas) + ". Revisa la bitácora de Mensajes.")
+    return redirect(volver)
+
+
+def _texto_historial(request):
+    from .textos_cliente import textos_historial
+
+    idioma = request.GET.get("lang") or request.COOKIES.get("idioma_cliente") or "en"
+    return textos_historial(idioma)
+
+
+def historial_publico(request, token):
+    """Historial de servicio para el cliente (o quien él autorice), sin login, por enlace secreto."""
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_historial=token)
+    tx = _texto_historial(request)
+    visitas = _visitas(v, solo_terminadas=True)
+    precios = request.GET.get("prices") != "0"
+    resp = render(request, "taller/historial_publico.html", {
+        "v": v, "visitas": visitas, "r": _resumen(v, visitas), "tx": tx, "precios": precios,
+        "hoy": timezone.localdate(),
+        "extra_url": "" if precios else "prices=0"})
+    if request.GET.get("lang") in ("en", "es"):
+        resp.set_cookie("idioma_cliente", tx["lang"], max_age=365 * 86400, samesite="Lax")
+    return resp
+
+
+def historial_publico_pdf(request, token):
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_historial=token)
+    return _pdf_historial(v, request.GET.get("prices") != "0")
+
+
+def historial_publico_foto(request, token, origen, foto_pk, tamano="grande"):
+    """Foto del historial: 'o' = foto de la orden, 'e' = foto del presupuesto. Solo órdenes terminadas del auto."""
+    from .models import FotoOrden
+
+    terminadas = [OrdenServicio.TERMINADA, OrdenServicio.FACTURADA]
+    if origen == "o":
+        foto = get_object_or_404(FotoOrden, pk=foto_pk, orden__vehiculo__token_historial=token,
+                                 orden__estatus__in=terminadas)
+    else:
+        foto = get_object_or_404(FotoPresupuesto, pk=foto_pk, presupuesto__orden__vehiculo__token_historial=token,
+                                 presupuesto__orden__estatus__in=terminadas)
+    return _respuesta_foto(foto, tamano)

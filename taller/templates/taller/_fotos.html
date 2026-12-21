@@ -1,0 +1,92 @@
+<h2 id="fotos">{{ titulo_fotos|default:"Fotos del vehículo" }} {% if fotos %}<span class="etq">{{ fotos|length }}</span>{% endif %}</h2>
+<p class="suave">{{ ayuda_fotos }}</p>
+<form class="tarjeta subir-fotos" id="form-fotos" method="post" action="{{ url_subir_fotos }}" enctype="multipart/form-data">{% csrf_token %}
+  <div class="botones-foto">
+    <label class="boton-foto principal"><input type="file" name="fotos" accept="image/*" capture="environment" hidden>
+      <svg class="ic"><use href="#i-camara"/></svg><span><b>Tomar foto</b><small>Abre la cámara</small></span></label>
+    <label class="boton-foto"><input type="file" name="fotos" accept="image/*" multiple hidden>
+      <svg class="ic"><use href="#i-galeria"/></svg><span><b>Elegir de la galería</b><small>Puedes elegir varias</small></span></label>
+  </div>
+  <p class="nota-subida"><label for="nota-nueva">Nota para las fotos que vas a subir <span class="suave">(opcional, en inglés)</span></label>
+    <input type="text" id="nota-nueva" name="nota" maxlength="300" placeholder="{{ ejemplo_nota|default:'Ej.: Front brake pads worn down to 2 mm' }}"></p>
+  <noscript><button class="btn">Subir fotos</button></noscript>
+  <div class="progreso" id="progreso" hidden><div class="barra-prog"><i id="barra-prog"></i></div><span id="texto-prog">Subiendo…</span></div>
+  <p class="suave" style="margin:0">Máximo {{ max_fotos }} fotos{{ por_que_fotos|default:"" }}. Se comprimen automáticamente para que carguen rápido en el celular del cliente.</p>
+</form>
+{% if fotos %}
+<div class="galeria">
+{% for f in fotos %}<div class="foto">
+  <a href="{% url url_foto_ver f.pk %}" target="_blank"><img src="{% url url_foto_mini f.pk %}" alt="Foto {{ forloop.counter }}" loading="lazy"></a>
+  <form class="form-nota" method="post" action="{% url url_foto_nota f.pk %}">{% csrf_token %}
+    <textarea name="nota" rows="2" maxlength="300" placeholder="Nota para el cliente (en inglés): qué está mal o qué se necesita">{{ f.nota }}</textarea>
+    <div class="fila-nota"><button class="btn peq sec">Guardar nota</button><span class="ok-nota" hidden>✓ Guardada</span></div>
+  </form>
+  <form method="post" action="{% url url_foto_borrar f.pk %}" class="borrar-foto" onsubmit="return confirm('¿Eliminar esta foto?')">{% csrf_token %}
+    <button title="Eliminar foto" aria-label="Eliminar foto">✕</button></form>
+</div>{% endfor %}
+</div>
+{% endif %}
+<script>
+(function(){
+  const form = document.getElementById("form-fotos"), prog = document.getElementById("progreso"),
+        barra = document.getElementById("barra-prog"), texto = document.getElementById("texto-prog");
+  const csrf = form.querySelector("[name=csrfmiddlewaretoken]").value;
+  // Reduce la foto en el celular antes de subirla (más rápido con datos móviles). Si el navegador
+  // no puede leerla (p. ej. HEIC en Android), se manda tal cual y el servidor la convierte.
+  async function reducir(file){
+    try{
+      const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
+      const max = 2000, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      return blob && blob.size < file.size ? new File([blob], (file.name||"foto").replace(/\.\w+$/, "") + ".jpg", {type:"image/jpeg"}) : file;
+    }catch(e){ return file; }
+  }
+  function enviar(archivo, nota, i, n){
+    return new Promise((ok) => {
+      const fd = new FormData(); fd.append("fotos", archivo); fd.append("nota", nota);
+      const x = new XMLHttpRequest(); x.open("POST", form.action);
+      x.setRequestHeader("X-CSRFToken", csrf); x.setRequestHeader("X-Requested-With", "fetch");
+      x.upload.onprogress = e => { if(e.lengthComputable){ barra.style.width = ((i + e.loaded/e.total)/n*100) + "%"; } };
+      x.onload = () => { let r = {}; try{ r = JSON.parse(x.responseText); }catch(e){} ok(r.errores || (x.status < 300 ? [] : ["Error " + x.status])); };
+      x.onerror = () => ok(["Sin conexión. Revisa la señal e intenta de nuevo."]);
+      x.send(fd);
+    });
+  }
+  form.querySelectorAll("input[type=file]").forEach(inp => inp.addEventListener("change", async () => {
+    const archivos = [...inp.files]; if(!archivos.length) return;
+    const nota = form.nota.value.trim(); let errores = [];
+    prog.hidden = false; form.classList.add("ocupado");
+    // Si hay renglones o datos sin guardar en el presupuesto, se guardan antes de recargar la página;
+    // si no, se perderían al subir las fotos.
+    const principal = document.getElementById("renglones")?.closest("form");
+    let guardado = true;
+    if(principal && principal.dataset.cambios === "1"){
+      texto.textContent = "Guardando los cambios…";
+      try{
+        const r = await fetch(principal.action || location.pathname, {method:"POST", body:new FormData(principal)});
+        guardado = r.ok && r.redirected;
+      }catch(e){ guardado = false; }
+      if(guardado){ principal.dataset.cambios = ""; }
+    }
+    for(let i = 0; i < archivos.length; i++){
+      texto.textContent = `Preparando y subiendo foto ${i+1} de ${archivos.length}…`;
+      errores = errores.concat(await enviar(await reducir(archivos[i]), nota, i, archivos.length));
+    }
+    barra.style.width = "100%";
+    if(errores.length){ alert("Algunas fotos no se subieron:\n\n" + errores.join("\n")); }
+    if(!guardado){
+      prog.hidden = true; form.classList.remove("ocupado");
+      alert("Las fotos se subieron, pero los cambios de la pantalla no se pudieron guardar. Revisa los renglones y presiona Guardar; las fotos aparecerán al guardar.");
+      return;
+    }
+    location.hash = "fotos"; location.reload();
+  }));
+  document.querySelectorAll(".form-nota").forEach(f => f.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const r = await fetch(f.action, {method:"POST", body:new FormData(f), headers:{"X-Requested-With":"fetch"}});
+    const ok = f.querySelector(".ok-nota"); ok.hidden = !r.ok; if(r.ok){ setTimeout(() => ok.hidden = true, 2500); }
+  }));
+})();
+</script>
