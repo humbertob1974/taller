@@ -1,0 +1,9 @@
+<form method="post"{% if v %} action="{% url 'vehiculo_qr_enviar' v.pk %}"{% endif %} onsubmit="this.querySelector('button.btn').disabled=true">{% csrf_token %}
+<input type="hidden" name="desde" value="{{ desde }}">
+<p><label for="qr-correo">Correo del cliente</label><input type="email" id="qr-correo" name="correo" value="{{ v.cliente.correo }}" required placeholder="cliente@ejemplo.com" autocomplete="off"></p>
+<p><label for="qr-idioma">Idioma del correo</label><select id="qr-idioma" name="idioma"><option value="en">Inglés</option><option value="es">Español</option></select>
+<span class="helptext">En la página del historial el cliente puede cambiar entre inglés y español.</span></p>
+<p><input type="checkbox" id="qr-precios" name="precios" value="1"{% if not v or v.qr_precios %} checked{% endif %}> <label for="qr-precios">Mostrar importes en el historial</label></p>
+<p class="suave">Al enviarlo, el código QR queda activo. Puedes desactivarlo cuando quieras.</p>
+<div class="acciones" style="margin-bottom:0"><button class="btn"><svg class="ic"><use href="#i-mensaje"/></svg>Enviar código QR</button></div>
+</form>

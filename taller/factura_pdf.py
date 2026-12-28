@@ -462,7 +462,7 @@ def generar_pdf_historial(v, incluir_precios=True):
     if proximos:
         filas = [["Upcoming maintenance", "Due date", "Due at"]]
         for r in proximos:
-            filas.append([Paragraph(e(r.tipo_servicio.nombre), chico),
+            filas.append([Paragraph(e(r.tipo_servicio.nombre_en), chico),
                           f"{r.fecha_objetivo:%m/%d/%Y}" if r.fecha_objetivo else "—",
                           f"{r.distancia_objetivo:,} {conf.unidad_distancia}" if r.distancia_objetivo else "—"])
         t = Table(filas, colWidths=[4.3 * inch, 1.5 * inch, 1.5 * inch])
@@ -510,7 +510,7 @@ def generar_pdf_historial(v, incluir_precios=True):
                                    ("ALIGN", (3, 0), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                                    ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
             cuerpo += [Spacer(1, 4), t]
-        servicios = ", ".join(s.nombre for s in o.servicios.all())
+        servicios = ", ".join(s.nombre_en for s in o.servicios.all())
         if servicios:
             cuerpo += [Spacer(1, 4), Paragraph(f"<b>Scheduled maintenance:</b> {e(servicios)}", chico)]
         if o.recomendaciones:

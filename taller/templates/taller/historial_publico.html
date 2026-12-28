@@ -76,7 +76,7 @@ footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
     {% if precios and r.invertido %}<div class="kpi"><small>{{ tx.invested }}</small><b>${{ r.invertido|floatformat:2|intcomma }}</b></div>{% endif %}
   </div>
   <div class="acciones">
-    <a class="btn" href="{% url 'historial_publico_pdf' v.token_historial %}{% if not precios %}?prices=0{% endif %}" target="_blank">{{ tx.download_pdf }}</a>
+    <a class="btn" href="{{ base }}pdf/{% if extra_url %}?{{ extra_url }}{% endif %}" target="_blank">{{ tx.download_pdf }}</a>
     {% if conf.telefono %}<a class="btn sec" href="tel:{{ conf.telefono }}">{{ tx.call }} {{ conf.telefono }}</a>{% endif %}
     {% if conf.correo %}<a class="btn sec" href="mailto:{{ conf.correo }}?subject=Service%20history%20{{ v.vin }}">{{ tx.email_us }}</a>{% endif %}
   </div>
@@ -86,7 +86,7 @@ footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
 <section class="tarjeta">
   <h2>{{ tx.upcoming }}</h2>
   <table><tr><th>{{ tx.service }}</th><th class="num">{{ tx.due }}</th></tr>
-  {% for p in r.proximos %}<tr><td>{{ p.tipo_servicio }}</td><td class="num">{{ p.fecha_objetivo|date:tx.fecha }}{% if p.fecha_objetivo and p.distancia_objetivo %} {{ tx.or }} {% endif %}{% if p.distancia_objetivo %}{{ p.distancia_objetivo|intcomma }} {{ conf.unidad_distancia }}{% endif %}</td></tr>{% endfor %}
+  {% for p in r.proximos %}<tr><td>{% if tx.lang == "en" %}{{ p.tipo_servicio.nombre_en }}{% else %}{{ p.tipo_servicio }}{% endif %}</td><td class="num">{{ p.fecha_objetivo|date:tx.fecha }}{% if p.fecha_objetivo and p.distancia_objetivo %} {{ tx.or }} {% endif %}{% if p.distancia_objetivo %}{{ p.distancia_objetivo|intcomma }} {{ conf.unidad_distancia }}{% endif %}</td></tr>{% endfor %}
   </table>
 </section>
 {% endif %}
@@ -106,11 +106,11 @@ footer{text-align:center;color:var(--suave);font-size:13px;padding:0 16px 32px}
   {% if o.trabajo_realizado %}<div class="bloque"><small>{{ tx.work }}</small><p>{{ o.trabajo_realizado }}</p></div>{% endif %}
   {% with rs=o.renglones.all %}{% if rs %}<div class="bloque"><small>{{ tx.parts_labor }}</small>
     <table>{% for x in rs %}<tr><td>{{ x.descripcion }}<span class="tipo">{% if x.tipo == "parte" %}{{ tx.parts }}{% elif x.tipo == "mano_obra" %}{{ tx.labor }}{% else %}{{ tx.shop_supplies }}{% endif %}{% if x.numero_parte %} · #{{ x.numero_parte }}{% endif %}</span></td><td class="num">{{ x.cantidad|floatformat:"-2" }}</td>{% if precios %}<td class="num">${{ x.importe|floatformat:2|intcomma }}</td>{% endif %}</tr>{% endfor %}</table></div>{% endif %}{% endwith %}
-  {% if o.servicios.all %}<div class="bloque"><small>{{ tx.scheduled }}</small><p>{{ o.servicios.all|join:", " }}</p></div>{% endif %}
+  {% if o.servicios.all %}<div class="bloque"><small>{{ tx.scheduled }}</small><p>{% for s in o.servicios.all %}{% if tx.lang == "en" %}{{ s.nombre_en }}{% else %}{{ s }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p></div>{% endif %}
   {% if o.recomendaciones %}<div class="bloque"><small>{{ tx.recommended }}</small><p>{{ o.recomendaciones }}</p></div>{% endif %}
   {% if o.lista_fotos %}<div class="bloque"><small>{{ tx.photos }} · {{ o.lista_fotos|length }}</small>
     <div class="galeria">{% for origen, f in o.lista_fotos %}<figure class="foto">
-      <button type="button" aria-label="{{ tx.enlarge }}"><img src="{% url 'historial_publico_foto_mini' v.token_historial origen f.pk %}" data-grande="{% url 'historial_publico_foto' v.token_historial origen f.pk %}" alt="{{ f.nota|default:tx.vehicle_photo }}" loading="lazy"></button>
+      <button type="button" aria-label="{{ tx.enlarge }}"><img src="{{ base }}photo/{{ origen }}/{{ f.pk }}/thumb/" data-grande="{{ base }}photo/{{ origen }}/{{ f.pk }}/" alt="{{ f.nota|default:tx.vehicle_photo }}" loading="lazy"></button>
       <figcaption>{{ f.nota }}</figcaption></figure>{% endfor %}</div></div>{% endif %}
 </section>
 {% endfor %}

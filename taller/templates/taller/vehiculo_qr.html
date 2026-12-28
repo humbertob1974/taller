@@ -1,0 +1,42 @@
+{% extends "taller/base.html" %}{% load static %}
+{% block contenido %}
+<style>
+.qr-dos{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:20px;align-items:start}
+.qr-tarjeta{text-align:center;padding:0;overflow:hidden}
+.qr-tarjeta .cab{background:#0a0a0c;padding:18px}.qr-tarjeta .cab img{width:120px;display:block;margin:0 auto}
+.qr-tarjeta .cuerpo{padding:18px 22px 22px}.qr-tarjeta svg[role=img]{width:100%;max-width:280px;display:block;margin:0 auto}
+.qr-tarjeta b{display:block;font-size:17px}.qr-tarjeta small{color:var(--suave);display:block}
+@media (max-width:960px){.qr-dos{grid-template-columns:1fr}}
+@media print{.qr-dos{display:block}.qr-tarjeta{width:9cm;margin:0 auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<div class="no-imprimir">
+<h1>Código QR · {{ v.anio }} {{ v.marca }} {{ v.modelo }} <span class="etq {% if v.qr_activo %}enviado{% else %}descartado{% endif %}">{{ v.qr_activo|yesno:"Activo,Sin activar" }}</span></h1>
+<p class="suave">Dueño: <a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a> · VIN {{ v.vin }} · <a href="{{ v.get_absolute_url }}">Ficha del vehículo</a> · <a href="{% url 'vehiculos' %}">Catálogo de vehículos</a></p>
+</div>
+<div class="qr-dos">
+<div class="tarjeta qr-tarjeta">
+<div class="cab"><img src="{% static 'taller/logo.png' %}" alt="{{ conf.nombre_taller }}"></div><div class="franja"></div>
+<div class="cuerpo"><b>{{ v.anio }} {{ v.marca }} {{ v.modelo }}</b><small>VIN {{ v.vin }}</small>
+{{ qr_svg }}
+<b style="font-size:15px">Scan to view your service history</b><small>Escanee para ver su historial de servicio</small></div>
+</div>
+<div class="no-imprimir">
+<div class="tarjeta">
+{% if v.qr_activo %}<p style="margin-top:0"><b>El cliente puede ver su historial con este código.</b> Muestra {{ visitas }} visita{{ visitas|pluralize }} terminada{{ visitas|pluralize }}, {{ v.qr_precios|yesno:"con,sin" }} importes, y se actualiza solo con cada orden que termines.</p>
+{% else %}<p style="margin-top:0"><b>Este código todavía no abre el historial.</b> Se activa al enviarlo por correo, o con el botón Activar si se lo vas a dar impreso.</p>{% endif %}
+<form method="post" action="{% url 'vehiculo_qr_ajustes' v.pk %}" class="acciones" style="margin-bottom:0">{% csrf_token %}
+{% if v.qr_activo %}<button class="btn sec" name="accion" value="desactivar">Desactivar</button>{% else %}<button class="btn verde" name="accion" value="activar">Activar</button>{% endif %}
+<button type="button" class="btn sec" onclick="print()"><svg class="ic"><use href="#i-factura"/></svg>Imprimir</button>
+<a class="btn sec" href="{% url 'vehiculo_qr_png' v.pk %}">Descargar imagen</a>
+{% if v.qr_activo %}<a class="btn sec" href="{{ enlace }}" target="_blank">Ver como lo ve el cliente</a>{% endif %}
+<button class="btn sec" name="accion" value="importes">{{ v.qr_precios|yesno:"Ocultar importes,Mostrar importes" }}</button>
+</form>
+</div>
+<h2>Enviar código QR de historial por email</h2>
+<div class="tarjeta">{% include "taller/_form_enviar_qr.html" with desde="qr" %}</div>
+<details class="tarjeta"><summary style="cursor:pointer;font-weight:600">Generar un código nuevo</summary>
+<p class="suave" style="margin:10px 0">Úsalo si el auto cambió de dueño o el código llegó a manos equivocadas. El código actual deja de funcionar para siempre, incluso si ya está impreso o enviado.</p>
+<form method="post" action="{% url 'vehiculo_qr_ajustes' v.pk %}">{% csrf_token %}<button class="btn sec" name="accion" value="nuevo">Generar código nuevo</button></form></details>
+</div>
+</div>
+{% endblock %}
