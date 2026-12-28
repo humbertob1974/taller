@@ -1,0 +1,18 @@
+{% extends "taller/base.html" %}{% load humanize %}
+{% block contenido %}
+{% if facturas %}
+<h1>{{ cliente.nombre_completo }} no se puede borrar</h1>
+<div class="tarjeta"><p>Este cliente tiene {{ facturas|length }} factura{{ facturas|length|pluralize }}. Las facturas son registros de impuestos y el sistema las conserva junto con el cliente y sus autos.</p>
+<ul>{% for f in facturas %}<li><a href="{{ f.get_absolute_url }}">{{ f.folio }}</a> · {{ f.fecha|date:"d/m/Y" }} · ${{ f.total|floatformat:2|intcomma }}</li>{% endfor %}</ul></div>
+<div class="acciones"><a class="btn" href="{{ cliente.get_absolute_url }}">Regresar al cliente</a></div>
+{% else %}
+<h1>¿Borrar a {{ cliente.nombre_completo }}?</h1>
+<div class="tarjeta"><p>Se borrará para siempre, sin forma de recuperarlo:</p>
+<ul><li>El cliente{% if cliente.telefono %} · {{ cliente.telefono }}{% endif %}{% if cliente.correo %} · {{ cliente.correo }}{% endif %}</li>
+{% for v in vehiculos %}<li>Su auto {{ v }}, VIN {{ v.vin }}, con sus fotos y recordatorios</li>{% endfor %}
+{% if num_ordenes %}<li>{{ num_ordenes }} {{ num_ordenes|pluralize:"orden,órdenes" }} de servicio</li>{% endif %}
+{% if num_presupuestos %}<li>{{ num_presupuestos }} presupuesto{{ num_presupuestos|pluralize }}</li>{% endif %}
+{% if num_mensajes %}<li>{{ num_mensajes }} mensaje{{ num_mensajes|pluralize }} de la bitácora</li>{% endif %}</ul></div>
+<form method="post" class="acciones">{% csrf_token %}<button class="btn rojo">Sí, borrar</button><a class="btn sec" href="{{ cliente.get_absolute_url }}">Cancelar</a></form>
+{% endif %}
+{% endblock %}

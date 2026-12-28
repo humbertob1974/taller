@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import ProtectedError, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -192,6 +192,31 @@ def cliente_detalle(request, pk):
         "recurrente": cliente.es_recurrente(),
         "visitas": cliente.ordenes_facturadas_recientes(),
     })
+
+
+@login_required
+def cliente_borrar(request, pk):
+    """Pide confirmación y borra al cliente con todo lo suyo. Si tiene facturas no se borra: son registros fiscales."""
+    cliente = get_object_or_404(Cliente, pk=pk)
+    facturas = Factura.objects.filter(orden__vehiculo__cliente=cliente)
+    if request.method == "POST":
+        nombre = cliente.nombre_completo
+        try:
+            with transaction.atomic():
+                Presupuesto.objects.filter(vehiculo__cliente=cliente).delete()
+                # Factura protege a su orden: si hay alguna, esto falla y no se borra nada.
+                OrdenServicio.objects.filter(vehiculo__cliente=cliente).delete()
+                cliente.delete()
+        except ProtectedError:
+            messages.error(request, f"{nombre} tiene facturas y no se puede borrar.")
+            return redirect("cliente_borrar", pk=pk)
+        messages.success(request, f"Cliente borrado: {nombre}.")
+        return redirect("clientes")
+    return render(request, "taller/cliente_borrar.html", {
+        "cliente": cliente, "facturas": facturas, "vehiculos": cliente.vehiculos.all(),
+        "num_ordenes": OrdenServicio.objects.filter(vehiculo__cliente=cliente).count(),
+        "num_presupuestos": Presupuesto.objects.filter(vehiculo__cliente=cliente).count(),
+        "num_mensajes": cliente.mensajes.count()})
 
 
 # ---------------------------------------------------------------- Vehículos
