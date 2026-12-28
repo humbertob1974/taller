@@ -219,6 +219,7 @@ label.btn,label.mini-auto{position:relative;margin:0;cursor:pointer}
 .acceso .arte h2{font-size:26px}
 }
 @media print{.lateral,.barra,.acciones,.no-imprimir{display:none!important}main{padding:0}.tarjeta,table{box-shadow:none}}
+form.enviando button{opacity:.55;cursor:progress}
 </style>
 </head>
 <body>
@@ -262,5 +263,18 @@ label.btn,label.mini-auto{position:relative;margin:0;cursor:pointer}
 {% else %}
 {% block publico %}{% endblock %}
 {% endif %}
+<script>
+// Evita que un doble clic en Guardar mande el mismo formulario dos veces.
+// No se deshabilita el botón: su nombre y valor deben viajar con el formulario.
+document.addEventListener("submit", ev => {
+  const f = ev.target;
+  if(ev.defaultPrevented || f.method !== "post") return;
+  if(f.dataset.enviando){ ev.preventDefault(); return; }
+  f.dataset.enviando = "1"; f.classList.add("enviando");
+  setTimeout(() => liberar(f), 30000);
+});
+function liberar(f){ delete f.dataset.enviando; f.classList.remove("enviando"); }
+window.addEventListener("pageshow", () => document.querySelectorAll("form.enviando").forEach(liberar));
+</script>
 </body>
 </html>
