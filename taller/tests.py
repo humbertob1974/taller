@@ -7,8 +7,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from . import mensajeria
-from .models import (Cliente, Configuracion, Mensaje, OrdenServicio, Promocion, Recordatorio, RenglonOrden,
-                     TipoServicio, Vehiculo, validar_vin)
+from .models import (Cliente, Configuracion, Mensaje, OrdenServicio, Presupuesto, Promocion, Recordatorio,
+                     RenglonOrden, TipoServicio, Vehiculo, validar_vin)
 
 
 class Base(TestCase):
@@ -923,3 +923,40 @@ class FotoVehiculoTests(Base):
             self.assertEqual(self.client.get(ajena + ruta).status_code, 404)
         Vehiculo.objects.filter(pk=v.pk).update(qr_activo=False)
         self.assertEqual(self.client.get(f"/qr/{v.token_qr}/photo/v/{v.foto.pk}/").status_code, 404)
+
+
+class BorrarClienteTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(User.objects.create_user("jefe", password="clave-segura-123"))
+        self.url = f"/clientes/{self.cliente.pk}/borrar/"
+
+    def test_borra_cliente_con_todo_lo_suyo(self):
+        o = self.orden()
+        p = Presupuesto.objects.create(vehiculo=self.v, orden=o)
+        Presupuesto.objects.create(vehiculo=self.v)
+        otro = Cliente.objects.create(nombre="Beto")
+        r = self.client.get(self.url)  # abrir la página solo pregunta
+        self.assertContains(r, "Sí, borrar")
+        self.assertTrue(Cliente.objects.filter(pk=self.cliente.pk).exists())
+        r = self.client.post(self.url, follow=True)
+        self.assertContains(r, "Cliente borrado: Ana.")
+        self.assertEqual(list(Cliente.objects.all()), [otro])
+        self.assertFalse(Vehiculo.objects.exists() or OrdenServicio.objects.exists()
+                         or Presupuesto.objects.filter(pk=p.pk).exists() or RenglonOrden.objects.exists())
+
+    def test_con_factura_no_borra_nada(self):
+        f = self.orden().facturar()
+        Presupuesto.objects.create(vehiculo=self.v)
+        self.orden()  # otra orden sin facturar
+        r = self.client.post(self.url, follow=True)
+        self.assertContains(r, "no se puede borrar")
+        self.assertContains(r, f.folio)
+        self.assertNotContains(r, "Sí, borrar")
+        self.assertEqual((Cliente.objects.count(), Vehiculo.objects.count(), OrdenServicio.objects.count(),
+                          Presupuesto.objects.count()), (1, 1, 2, 1))
+
+    def test_requiere_sesion(self):
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url).status_code, 302)
+        self.assertTrue(Cliente.objects.filter(pk=self.cliente.pk).exists())
