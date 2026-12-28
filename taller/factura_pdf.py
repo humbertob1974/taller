@@ -404,7 +404,7 @@ def generar_pdf_historial(v, incluir_precios=True):
     from django.utils import timezone
     from reportlab.platypus import CondPageBreak, KeepTogether
 
-    from .models import FotoOrden, FotoPresupuesto
+    from .models import FotoOrden, FotoPresupuesto, FotoVehiculo
 
     conf = Configuracion.actual()
     c = v.cliente
@@ -434,9 +434,17 @@ def generar_pdf_historial(v, incluir_precios=True):
                                             e(c.telefono), e(c.correo)] if x), chico),
         Paragraph(f"<b>Vehicle</b><br/>{v.anio} {e(v.marca)} {e(v.modelo)} {e(v.chasis)}<br/>VIN: <b>{v.vin}</b><br/>"
                   f"Plate: {e(v.placas) or '—'}" + (f"<br/>{extra}" if extra else ""), chico)]]
-    tabla = Table(datos, colWidths=[3.65 * inch, 3.65 * inch])
+    anchos = [3.65 * inch, 3.65 * inch]
+    foto_auto = FotoVehiculo.objects.filter(vehiculo=v).defer("imagen").first()
+    if foto_auto:  # tercera columna con la foto principal del auto, sin deformarla
+        escala = min(2.2 * inch / (foto_auto.ancho or 4), 1.65 * inch / (foto_auto.alto or 3))
+        datos[0].append(Image(BytesIO(bytes(foto_auto.miniatura)), width=(foto_auto.ancho or 4) * escala,
+                              height=(foto_auto.alto or 3) * escala))
+        anchos = [2.35 * inch, 2.6 * inch, 2.35 * inch]
+    tabla = Table(datos, colWidths=anchos)
     tabla.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey), ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                               ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+                               ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ALIGN", (2, 0), (2, 0), "CENTER"),
+                               ("VALIGN", (2, 0), (2, 0), "MIDDLE")]))
     elems += [tabla, Spacer(1, 10)]
 
     # Resumen en cuadros.

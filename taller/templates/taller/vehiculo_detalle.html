@@ -2,6 +2,18 @@
 {% block contenido %}
 <h1>{{ v.anio }} {{ v.marca }} {{ v.modelo }} {% if v.chasis %}<span class="suave">({{ v.chasis }})</span>{% endif %}</h1>
 <div class="acciones"><a class="btn" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Nueva orden de servicio</a><a class="btn sec" href="{% url 'presupuesto_nuevo' v.pk %}"><svg class="ic"><use href="#i-presupuesto"/></svg>Nuevo presupuesto</a><a class="btn sec" href="{% url 'vehiculo_historial' v.pk %}"><svg class="ic"><use href="#i-reloj"/></svg>Historial con fotos · imprimir / enviar</a><a class="btn sec" href="{% url 'vehiculo_qr' v.pk %}"><svg class="ic"><use href="#i-qr"/></svg>Código QR</a><a class="btn sec" href="{% url 'vehiculo_editar' v.pk %}">Editar</a></div>
+<div class="tarjeta foto-form">
+  {% if foto %}<a class="foto-auto" href="{% url 'vehiculo_foto_ver' foto.pk %}" target="_blank" title="Ver en grande"><img src="{% url 'vehiculo_foto_mini' foto.pk %}" alt="{{ v.anio }} {{ v.marca }} {{ v.modelo }}"></a>{% else %}<div class="foto-auto"><svg class="ic"><use href="#i-auto"/></svg></div>{% endif %}
+  <div>
+    <b>Foto del vehículo</b><br><span class="suave">{% if foto %}Se ve en el catálogo y en los historiales que recibe el cliente (página e impreso).{% else %}Este auto aún no tiene foto.{% endif %}</span>
+    <div class="acciones" style="margin:12px 0 0">
+      <form class="foto-directa" method="post" action="{% url 'vehiculo_foto_subir' v.pk %}" enctype="multipart/form-data">{% csrf_token %}
+        <label class="btn peq"><input type="file" name="foto" accept="image/*" capture="environment" class="oculto"><svg class="ic"><use href="#i-camara"/></svg>Tomar foto</label>
+        <label class="btn peq sec"><input type="file" name="foto" accept="image/*" class="oculto"><svg class="ic"><use href="#i-galeria"/></svg>{% if foto %}Cambiar foto{% else %}Elegir una foto{% endif %}</label></form>
+      {% if foto %}<form method="post" action="{% url 'vehiculo_foto_borrar' v.pk %}" onsubmit="return confirm('¿Eliminar la foto de este vehículo?')">{% csrf_token %}<button class="btn peq sec">Eliminar</button></form>{% endif %}
+    </div>
+  </div>
+</div>
 <div class="dos">
 <div class="tarjeta"><dl>
 <dt>Cliente</dt><dd><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a> · {{ v.cliente.telefono }}</dd>
@@ -27,4 +39,5 @@
 {% if o.recomendaciones %}<div><span class="suave">Recomendado:</span> {{ o.recomendaciones }}</div>{% endif %}
 </div>
 {% empty %}<p class="suave">Este vehículo aún no tiene servicios registrados.</p>{% endfor %}
+{% include "taller/_js_foto_vehiculo.html" %}
 {% endblock %}

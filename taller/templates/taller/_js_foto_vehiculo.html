@@ -1,0 +1,40 @@
+<script>
+(function(){
+  // Reduce la foto en el celular antes de subirla. Si el navegador no puede leerla (p. ej. HEIC en Android),
+  // se manda tal cual y el servidor la convierte.
+  async function reducir(file){
+    try{
+      const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      return blob && blob.size < file.size ? new File([blob], "foto.jpg", {type:"image/jpeg"}) : file;
+    }catch(e){ return file; }
+  }
+  async function preparar(inp){
+    const f = await reducir(inp.files[0]);
+    try{ const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; }catch(e){}
+    return f;
+  }
+  // Catálogo y ficha: al elegir la foto se guarda de inmediato.
+  document.querySelectorAll("form.foto-directa input[type=file]").forEach(inp => inp.addEventListener("change", async () => {
+    if(!inp.files.length) return;
+    inp.form.classList.add("ocupado");
+    await preparar(inp); inp.form.submit();
+  }));
+  // Alta y edición: se muestra la vista previa y se guarda junto con los datos del auto.
+  const caja = document.getElementById("foto-vehiculo");
+  if(!caja) return;
+  const vista = document.getElementById("foto-vista"), aviso = document.getElementById("foto-aviso"),
+        entradas = [...caja.querySelectorAll("input[type=file]")], boton = document.getElementById("guardar-vehiculo");
+  entradas.forEach(inp => inp.addEventListener("change", async () => {
+    if(!inp.files.length) return;
+    entradas.forEach(o => { if(o !== inp) o.value = ""; });
+    boton.disabled = true; aviso.textContent = "Preparando la foto…";
+    const f = await preparar(inp), img = new Image();
+    img.alt = "Foto elegida"; img.onload = () => vista.replaceChildren(img); img.src = URL.createObjectURL(f);
+    aviso.textContent = "✓ Foto lista. Presiona Guardar para terminar."; boton.disabled = false;
+  }));
+})();
+</script>

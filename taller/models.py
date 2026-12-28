@@ -637,6 +637,25 @@ class FotoOrden(models.Model):
         return round(len(self.imagen or b"") / 1024)
 
 
+class FotoVehiculo(models.Model):
+    """Foto principal del auto (una por vehículo), para reconocerlo en el catálogo. Va en su propia tabla para que
+    las consultas de vehículos no carguen la imagen. Al cambiarla se crea otra: así cambia el enlace y el navegador
+    no muestra la foto anterior que tenía guardada."""
+    vehiculo = models.OneToOneField(Vehiculo, on_delete=models.CASCADE, related_name="foto")
+    imagen = models.BinaryField()
+    miniatura = models.BinaryField()
+    ancho = models.PositiveIntegerField(default=0)
+    alto = models.PositiveIntegerField(default=0)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "foto de vehículo"
+        verbose_name_plural = "fotos de vehículos"
+
+    def __str__(self):
+        return f"Foto de {self.vehiculo}"
+
+
 # ---------------------------------------------------------------------------
 # Facturación (Texas: factura separada, tax sobre partes y consumibles)
 # ---------------------------------------------------------------------------
