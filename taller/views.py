@@ -1,11 +1,12 @@
 import base64
 import binascii
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -232,6 +233,13 @@ def _foto_vehiculo(vehiculo):
     return FotoVehiculo.objects.defer("imagen", "miniatura").filter(vehiculo=vehiculo).first()
 
 
+def _vehiculo_recien_guardado(form):
+    """El auto que un envío repetido del mismo formulario (doble clic en Guardar) ya dio de alta, o None."""
+    return Vehiculo.objects.filter(
+        vin=form.data.get("vin", "").upper().strip(), cliente_id=form.cleaned_data.get("cliente"),
+        creado__gte=timezone.now() - timedelta(minutes=5)).first()
+
+
 @login_required
 def vehiculo_form(request, pk=None, cliente_pk=None):
     vehiculo = get_object_or_404(Vehiculo, pk=pk) if pk else None
@@ -248,12 +256,24 @@ def vehiculo_form(request, pk=None, cliente_pk=None):
             vehiculo = form.save(commit=False)
             if "kilometraje" in form.changed_data or not vehiculo.fecha_kilometraje:
                 vehiculo.fecha_kilometraje = timezone.localdate()
-            with transaction.atomic():
-                vehiculo.save()
-                if foto_nueva:
-                    _guardar_foto_vehiculo(vehiculo, foto_nueva)
-            messages.success(request, "Vehículo guardado.")
-            return redirect(vehiculo)
+            try:
+                with transaction.atomic():
+                    vehiculo.save()
+                    if foto_nueva:
+                        _guardar_foto_vehiculo(vehiculo, foto_nueva)
+            except IntegrityError:
+                # Dos envíos al mismo tiempo: ambos pasan la validación del VIN y la base rechaza el segundo.
+                if not Vehiculo.objects.filter(vin=vehiculo.vin).exclude(pk=pk).exists():
+                    raise
+                form.add_error("vin", "Ya existe un vehículo con este VIN.")
+            else:
+                messages.success(request, "Vehículo guardado.")
+                return redirect(vehiculo)
+        if not pk and form.has_error("vin"):
+            repetido = _vehiculo_recien_guardado(form)
+            if repetido:
+                messages.success(request, "Vehículo guardado.")
+                return redirect(repetido)
     return render(request, "taller/vehiculo_form.html", {
         "form": form, "titulo": titulo, "foto": _foto_vehiculo(vehiculo) if pk else None, "error_foto": error_foto,
         # Si hubo un error en otro dato (p. ej. el VIN), la foto elegida no se pierde: regresa en la página.

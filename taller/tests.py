@@ -873,6 +873,24 @@ class FotoVehiculoTests(Base):
         self.client.post(url, self.datos(foto_previa=r.context["foto_previa"]))
         self.assertTrue(Vehiculo.objects.get(vin="WBA8E9G50GNT77777").foto.pk)
 
+    def test_doble_clic_en_guardar(self):
+        from unittest import mock
+
+        url = f"/clientes/{self.cliente.pk}/vehiculo/nuevo/"
+        self.client.post(url, self.datos(foto=_imagen()))
+        v = Vehiculo.objects.get(vin="WBA8E9G50GNT77777")
+        # El segundo envío llega después de guardado el primero
+        self.assertRedirects(self.client.post(url, self.datos(foto=_imagen())), f"/vehiculos/{v.pk}/")
+        # Los dos al mismo tiempo: la validación aún no ve el auto y la base de datos rechaza el segundo
+        with mock.patch("taller.forms.VehiculoForm.validate_unique"):
+            self.assertRedirects(self.client.post(url, self.datos(foto=_imagen())), f"/vehiculos/{v.pk}/")
+        self.assertEqual(Vehiculo.objects.filter(vin=v.vin).count(), 1)
+        # Un VIN que ya estaba registrado desde antes sí se avisa como error
+        Vehiculo.objects.filter(pk=v.pk).update(creado=timezone.now() - timedelta(days=1))
+        r = self.client.post(url, self.datos())
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context["form"].has_error("vin"))
+
     def test_archivo_invalido_y_login(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         malo = lambda: SimpleUploadedFile("x.jpg", b"no soy foto")  # noqa: E731
