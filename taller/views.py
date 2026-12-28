@@ -1,6 +1,11 @@
+import base64
+import binascii
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,8 +17,8 @@ from . import mensajeria
 from .factura_pdf import generar_pdf, generar_pdf_orden, generar_pdf_presupuesto
 from .forms import (ClienteForm, OrdenForm, PagoForm, PresupuestoForm, PromocionForm, RenglonFormSet,
                     RenglonPresupuestoFormSet, VehiculoForm)
-from .models import (Cliente, Factura, FotoPresupuesto, Mensaje, OrdenServicio, Presupuesto, Promocion,
-                     Recordatorio, Vehiculo)
+from .models import (Cliente, Factura, FotoPresupuesto, FotoVehiculo, Mensaje, OrdenServicio, Presupuesto,
+                     Promocion, Recordatorio, Vehiculo)
 
 
 def factura_publica(request, token):
@@ -193,7 +198,7 @@ def cliente_detalle(request, pk):
 @login_required
 def vehiculos(request):
     q = request.GET.get("q", "").strip()
-    qs = Vehiculo.objects.select_related("cliente")
+    qs = Vehiculo.objects.select_related("cliente", "foto").defer("foto__imagen", "foto__miniatura")
     if q:
         qs = qs.filter(Q(vin__icontains=q) | Q(placas__icontains=q) | Q(marca__icontains=q) | Q(modelo__icontains=q)
                        | Q(chasis__icontains=q) | Q(cliente__nombre__icontains=q) | Q(cliente__apellidos__icontains=q))
@@ -201,28 +206,96 @@ def vehiculos(request):
                                                      "q": q})
 
 
+def _foto_vehiculo_recibida(request):
+    """Foto del auto que llegó con el formulario (cámara, galería o la que se conservó tras un error), ya procesada.
+    Devuelve None si no se mandó ninguna. Lanza ValidationError si el archivo no es una foto."""
+    from .fotos import procesar
+
+    archivo = next((a for a in request.FILES.getlist("foto") if a.size), None)
+    if archivo is None and request.POST.get("foto_previa"):
+        try:
+            archivo = ContentFile(base64.b64decode(request.POST["foto_previa"], validate=True))
+        except (binascii.Error, ValueError) as exc:
+            raise ValidationError("No se pudo leer la foto. Elígela otra vez.") from exc
+    return procesar(archivo) if archivo is not None else None
+
+
+@transaction.atomic
+def _guardar_foto_vehiculo(vehiculo, procesada):
+    grande, mini, ancho, alto = procesada
+    FotoVehiculo.objects.filter(vehiculo=vehiculo).delete()
+    return FotoVehiculo.objects.create(vehiculo=vehiculo, imagen=grande, miniatura=mini, ancho=ancho, alto=alto)
+
+
+def _foto_vehiculo(vehiculo):
+    """La foto del auto sin los bytes de la imagen, o None."""
+    return FotoVehiculo.objects.defer("imagen", "miniatura").filter(vehiculo=vehiculo).first()
+
+
 @login_required
 def vehiculo_form(request, pk=None, cliente_pk=None):
     vehiculo = get_object_or_404(Vehiculo, pk=pk) if pk else None
+    titulo = f"Editar {vehiculo}" if vehiculo else "Nuevo vehículo"
     inicial = {"cliente": cliente_pk} if cliente_pk else {}
     form = VehiculoForm(request.POST or None, instance=vehiculo, initial=inicial)
-    if request.method == "POST" and form.is_valid():
-        vehiculo = form.save(commit=False)
-        if "kilometraje" in form.changed_data or not vehiculo.fecha_kilometraje:
-            vehiculo.fecha_kilometraje = timezone.localdate()
-        vehiculo.save()
-        messages.success(request, "Vehículo guardado.")
-        return redirect(vehiculo)
-    return render(request, "taller/form.html", {
-        "form": form, "titulo": f"Editar {vehiculo}" if vehiculo else "Nuevo vehículo",
-        "cancelar": vehiculo.get_absolute_url() if vehiculo else "/clientes/"})
+    foto_nueva, error_foto = None, ""
+    if request.method == "POST":
+        try:
+            foto_nueva = _foto_vehiculo_recibida(request)
+        except ValidationError as exc:
+            error_foto = exc.messages[0]
+        if form.is_valid() and not error_foto:
+            vehiculo = form.save(commit=False)
+            if "kilometraje" in form.changed_data or not vehiculo.fecha_kilometraje:
+                vehiculo.fecha_kilometraje = timezone.localdate()
+            with transaction.atomic():
+                vehiculo.save()
+                if foto_nueva:
+                    _guardar_foto_vehiculo(vehiculo, foto_nueva)
+            messages.success(request, "Vehículo guardado.")
+            return redirect(vehiculo)
+    return render(request, "taller/vehiculo_form.html", {
+        "form": form, "titulo": titulo, "foto": _foto_vehiculo(vehiculo) if pk else None, "error_foto": error_foto,
+        # Si hubo un error en otro dato (p. ej. el VIN), la foto elegida no se pierde: regresa en la página.
+        "foto_previa": base64.b64encode(foto_nueva[0]).decode() if foto_nueva else "",
+        "cancelar": reverse("vehiculo_detalle", args=[pk]) if pk else "/clientes/"})
+
+
+@login_required
+@require_POST
+def vehiculo_foto_subir(request, pk):
+    """Agrega o cambia la foto del auto desde el catálogo o desde su ficha."""
+    v = get_object_or_404(Vehiculo, pk=pk)
+    try:
+        foto = _foto_vehiculo_recibida(request)
+        if foto is None:
+            raise ValidationError("No se recibió ninguna foto.")
+        _guardar_foto_vehiculo(v, foto)
+        messages.success(request, f"Foto guardada: {v}.")
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+    return redirect("vehiculos" if request.POST.get("desde") == "catalogo" else v)
+
+
+@login_required
+@require_POST
+def vehiculo_foto_borrar(request, pk):
+    v = get_object_or_404(Vehiculo, pk=pk)
+    FotoVehiculo.objects.filter(vehiculo=v).delete()
+    messages.success(request, "Foto eliminada.")
+    return redirect(v)
+
+
+@login_required
+def vehiculo_foto_ver(request, foto_pk, tamano="grande"):
+    return _respuesta_foto(get_object_or_404(FotoVehiculo, pk=foto_pk), tamano)
 
 
 @login_required
 def vehiculo_detalle(request, pk):
     v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
     return render(request, "taller/vehiculo_detalle.html", {
-        "v": v,
+        "v": v, "foto": _foto_vehiculo(v),
         "ordenes": v.ordenes.prefetch_related("renglones", "servicios").select_related("factura"),
         "recordatorios": v.recordatorios.exclude(estatus=Recordatorio.DESCARTADO).select_related("tipo_servicio"),
         "estimado": v.kilometraje_estimado(),
@@ -1000,7 +1073,7 @@ def _pagina_historial(request, v, tx, precios, base, extra_url=""):
     visitas = _visitas(v, solo_terminadas=True)
     resp = render(request, "taller/historial_publico.html", {
         "v": v, "visitas": visitas, "r": _resumen(v, visitas), "tx": tx, "precios": precios,
-        "hoy": timezone.localdate(), "base": base, "extra_url": extra_url})
+        "foto_auto": _foto_vehiculo(v), "hoy": timezone.localdate(), "base": base, "extra_url": extra_url})
     return _recordar_idioma(request, resp, tx)
 
 
@@ -1024,11 +1097,14 @@ def historial_publico_pdf(request, token):
 
 
 def _foto_historial(v, origen, foto_pk, tamano):
-    """Foto del historial: 'o' = foto de la orden, 'e' = foto del presupuesto. Solo órdenes terminadas del auto."""
+    """Foto del historial: 'v' = foto principal del auto, 'o' = foto de la orden, 'e' = foto del presupuesto.
+    De las órdenes y presupuestos, solo los de órdenes terminadas del auto."""
     from .models import FotoOrden
 
     terminadas = [OrdenServicio.TERMINADA, OrdenServicio.FACTURADA]
-    if origen == "o":
+    if origen == "v":
+        foto = get_object_or_404(FotoVehiculo, pk=foto_pk, vehiculo=v)
+    elif origen == "o":
         foto = get_object_or_404(FotoOrden, pk=foto_pk, orden__vehiculo=v, orden__estatus__in=terminadas)
     else:
         foto = get_object_or_404(FotoPresupuesto, pk=foto_pk, presupuesto__orden__vehiculo=v,

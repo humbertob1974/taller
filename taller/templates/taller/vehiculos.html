@@ -4,13 +4,14 @@
 <p class="suave">Todos los autos registrados, cada uno ligado a su dueño. Para agregar un auto, entra al cliente y usa "+ Agregar auto".</p>
 <form method="get" class="acciones"><div class="buscador"><svg class="ic"><use href="#i-buscar"/></svg><input type="text" name="q" value="{{ q }}" placeholder="VIN, placas, marca, modelo, chasis o dueño"></div>
 <button class="btn sec">Buscar</button><a class="btn" href="{% url 'clientes' %}">Ir a clientes</a></form>
-<table><tr><th>Vehículo</th><th>Chasis / motor</th><th>VIN / placas</th><th class="num">Odómetro</th><th>Dueño</th><th>QR del historial</th><th></th></tr>
-{% for v in vehiculos %}<tr><td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a>{% if not v.activo %} <span class="etq cancelada">Inactivo</span>{% endif %}</td>
+<table class="con-fotos"><tr><th>Foto</th><th>Vehículo</th><th>Chasis / motor</th><th>VIN / placas</th><th class="num">Odómetro</th><th>Dueño</th><th>QR del historial</th><th></th></tr>
+{% for v in vehiculos %}<tr><td>{% if v.foto %}<a class="mini-auto" href="{{ v.get_absolute_url }}"><img src="{% url 'vehiculo_foto_mini' v.foto.pk %}" alt="{{ v.anio }} {{ v.marca }} {{ v.modelo }}" loading="lazy"></a>{% else %}<form class="foto-directa" method="post" action="{% url 'vehiculo_foto_subir' v.pk %}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="desde" value="catalogo"><label class="mini-auto vacia" title="Agregar foto de este auto"><input type="file" name="foto" accept="image/*" class="oculto" aria-label="Agregar foto de {{ v.anio }} {{ v.marca }} {{ v.modelo }}"><svg class="ic"><use href="#i-camara"/></svg>Agregar</label></form>{% endif %}</td>
+<td><a href="{{ v.get_absolute_url }}">{{ v.anio }} {{ v.marca }} {{ v.modelo }}</a>{% if not v.activo %} <span class="etq cancelada">Inactivo</span>{% endif %}</td>
 <td>{{ v.chasis }} {{ v.motor }}</td><td>{{ v.vin }}{% if v.placas %}<br><span class="suave">{{ v.placas }}</span>{% endif %}</td><td class="num" style="white-space:nowrap">{{ v.kilometraje|intcomma }} {{ conf.unidad_distancia }}</td>
 <td><a href="{{ v.cliente.get_absolute_url }}">{{ v.cliente }}</a><br><span class="suave">{{ v.cliente.telefono }}</span></td>
 <td style="white-space:nowrap"><button type="button" class="btn peq" data-enviar-qr="{% url 'vehiculo_qr_enviar' v.pk %}" data-auto="{{ v.anio }} {{ v.marca }} {{ v.modelo }}" data-cliente="{{ v.cliente }}" data-correo="{{ v.cliente.correo }}" data-precios="{{ v.qr_precios|yesno:'1,0' }}" title="Enviar código QR de historial por email"><svg class="ic"><use href="#i-mensaje"/></svg>Enviar QR</button> <a class="btn peq sec" href="{% url 'vehiculo_qr' v.pk %}"><svg class="ic"><use href="#i-qr"/></svg>Ver</a><br><span class="etq {% if v.qr_activo %}enviado{% else %}descartado{% endif %}" style="margin-top:6px">{{ v.qr_activo|yesno:"Activo,Sin activar" }}</span></td>
 <td style="white-space:nowrap"><a class="btn peq sec" href="{% url 'vehiculo_historial' v.pk %}"><svg class="ic"><use href="#i-reloj"/></svg>Historial</a><br><a class="btn peq sec" style="margin-top:6px" href="{% url 'orden_nueva' v.pk %}"><svg class="ic"><use href="#i-mas"/></svg>Orden</a></td></tr>
-{% empty %}<tr><td colspan="7" class="suave">{% if q %}Sin resultados.{% else %}Aún no hay autos. Primero crea un cliente y luego agrégale su auto.{% endif %}</td></tr>{% endfor %}</table>
+{% empty %}<tr><td colspan="8" class="suave">{% if q %}Sin resultados.{% else %}Aún no hay autos. Primero crea un cliente y luego agrégale su auto.{% endif %}</td></tr>{% endfor %}</table>
 <dialog class="dialogo" id="dlg-qr">
 <div class="dlg-cab"><h2>Enviar código QR de historial por email</h2><button type="button" class="cerrar" aria-label="Cerrar">✕</button></div>
 <p class="suave" style="margin-top:8px"><b id="qr-auto"></b> · <span id="qr-cliente"></span></p>
@@ -28,4 +29,5 @@
   d.querySelector(".cerrar").onclick = () => d.close();
 })();
 </script>
+{% include "taller/_js_foto_vehiculo.html" %}
 {% endblock %}

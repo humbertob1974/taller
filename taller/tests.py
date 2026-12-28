@@ -829,3 +829,79 @@ class CodigoQRTests(Base):
         self.v = Vehiculo.objects.create(cliente=self.cliente, vin="WBA8E9G50GNT99999", modelo="M3", anio=2020)
         with override_settings(CORREO_CONFIGURADO=True):
             self.assertContains(self.enviar(), "historial vacío")
+
+
+class FotoVehiculoTests(Base):
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user("mecanico"))
+
+    def datos(self, **extra):
+        return {"cliente": self.cliente.pk, "vin": "WBA8E9G50GNT77777", "marca": "BMW", "modelo": "M3", "anio": 2020,
+                "kilometraje": 100, "activo": "on", **extra}
+
+    def test_alta_con_foto(self):
+        self.client.post(f"/clientes/{self.cliente.pk}/vehiculo/nuevo/", self.datos(foto=_imagen()))
+        v = Vehiculo.objects.get(vin="WBA8E9G50GNT77777")
+        self.assertEqual(max(v.foto.ancho, v.foto.alto), 1600)
+        self.assertContains(self.client.get("/vehiculos/"), f"/vehiculos/foto/{v.foto.pk}/mini/")
+        self.assertEqual(self.client.get(f"/vehiculos/foto/{v.foto.pk}/mini/")["Content-Type"], "image/jpeg")
+        # Editar sin elegir foto conserva la que ya tenía
+        self.client.post(f"/vehiculos/{v.pk}/editar/", self.datos(color="Negro"))
+        v2 = Vehiculo.objects.get(pk=v.pk)
+        self.assertEqual((v2.color, v2.foto.pk), ("Negro", v.foto.pk))
+
+    def test_alta_sin_foto_y_agregarla_despues(self):
+        self.client.post(f"/clientes/{self.cliente.pk}/vehiculo/nuevo/", self.datos())
+        v = Vehiculo.objects.get(vin="WBA8E9G50GNT77777")
+        self.assertFalse(hasattr(v, "foto"))
+        self.assertContains(self.client.get("/vehiculos/"), f"/vehiculos/{v.pk}/foto/")
+        r = self.client.post(f"/vehiculos/{v.pk}/foto/", {"foto": _imagen(), "desde": "catalogo"})
+        self.assertRedirects(r, "/vehiculos/")
+        primera = Vehiculo.objects.get(pk=v.pk).foto.pk
+        self.assertRedirects(self.client.post(f"/vehiculos/{v.pk}/foto/", {"foto": _imagen("PNG")}), f"/vehiculos/{v.pk}/")
+        self.assertNotEqual(Vehiculo.objects.get(pk=v.pk).foto.pk, primera)  # enlace nuevo: no queda la foto en caché
+        self.client.post(f"/vehiculos/{v.pk}/foto/borrar/")
+        self.assertFalse(hasattr(Vehiculo.objects.get(pk=v.pk), "foto"))
+
+    def test_error_en_vin_no_pierde_la_foto(self):
+        url = f"/clientes/{self.cliente.pk}/vehiculo/nuevo/"
+        r = self.client.post(url, self.datos(vin="CORTO", foto=_imagen()))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'name="foto_previa"')
+        self.client.post(url, self.datos(foto_previa=r.context["foto_previa"]))
+        self.assertTrue(Vehiculo.objects.get(vin="WBA8E9G50GNT77777").foto.pk)
+
+    def test_archivo_invalido_y_login(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        malo = lambda: SimpleUploadedFile("x.jpg", b"no soy foto")  # noqa: E731
+        r = self.client.post(f"/clientes/{self.cliente.pk}/vehiculo/nuevo/", self.datos(foto=malo()))
+        self.assertContains(r, "no es una foto válida")
+        self.assertFalse(Vehiculo.objects.filter(vin="WBA8E9G50GNT77777").exists())
+        self.client.post(f"/vehiculos/{self.v.pk}/foto/", {"foto": _imagen()})
+        foto = Vehiculo.objects.get(pk=self.v.pk).foto.pk
+        self.client.post(f"/vehiculos/{self.v.pk}/foto/", {"foto": malo()})
+        self.assertEqual(Vehiculo.objects.get(pk=self.v.pk).foto.pk, foto)  # un archivo malo no borra la anterior
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/vehiculos/foto/{foto}/").status_code, 302)
+
+    def test_foto_en_los_historiales_del_cliente(self):
+        from .factura_pdf import generar_pdf_historial
+        sin = generar_pdf_historial(self.v)
+        self.client.post(f"/vehiculos/{self.v.pk}/foto/", {"foto": _imagen()})
+        v = Vehiculo.objects.get(pk=self.v.pk)
+        self.assertNotIn(b"/Subtype /Image /Type /XObject /Width 480", sin)
+        self.assertIn(b"/Width 480", generar_pdf_historial(v))
+        Vehiculo.objects.filter(pk=v.pk).update(qr_activo=True)
+        otro = Vehiculo.objects.create(cliente=self.cliente, vin="WBA8E9G50GNT99999", modelo="M3", anio=2020,
+                                       qr_activo=True)
+        self.client.logout()
+        for base, ajena in ((f"/vehicle-history/{v.token_historial}/", f"/vehicle-history/{otro.token_historial}/"),
+                            (f"/qr/{v.token_qr}/", f"/qr/{otro.token_qr}/")):
+            ruta = f"photo/v/{v.foto.pk}/"
+            self.assertContains(self.client.get(base), base + ruta)
+            self.assertEqual(self.client.get(base + ruta)["Content-Type"], "image/jpeg")
+            self.assertEqual(self.client.get(ajena + ruta).status_code, 404)
+        Vehiculo.objects.filter(pk=v.pk).update(qr_activo=False)
+        self.assertEqual(self.client.get(f"/qr/{v.token_qr}/photo/v/{v.foto.pk}/").status_code, 404)

@@ -1,0 +1,21 @@
+{% extends "taller/base.html" %}
+{% block contenido %}
+<h1>{{ titulo }}</h1>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<div class="tarjeta foto-form" id="foto-vehiculo">
+  <div class="foto-auto" id="foto-vista">{% if foto_previa %}<img src="data:image/jpeg;base64,{{ foto_previa }}" alt="Foto elegida">{% elif foto %}<img src="{% url 'vehiculo_foto_mini' foto.pk %}" alt="Foto del vehículo">{% else %}<svg class="ic"><use href="#i-auto"/></svg>{% endif %}</div>
+  <div class="subir-fotos">
+    <div><b>Foto del vehículo</b> <span class="suave">(opcional)</span><br><span class="suave" id="foto-aviso">{% if foto_previa %}✓ Tu foto sigue aquí. Corrige los datos marcados y presiona Guardar.{% elif foto %}Elige otra si quieres cambiarla.{% else %}También puedes agregarla después.{% endif %}</span></div>
+    <div class="botones-foto">
+      <label class="boton-foto principal"><input type="file" name="foto" accept="image/*" capture="environment" class="oculto"><svg class="ic"><use href="#i-camara"/></svg><span><b>Tomar foto</b><small>Abre la cámara</small></span></label>
+      <label class="boton-foto"><input type="file" name="foto" accept="image/*" class="oculto"><svg class="ic"><use href="#i-galeria"/></svg><span><b>Elegir una foto</b><small>De la galería o computadora</small></span></label>
+    </div>
+    {% if error_foto %}<ul class="errorlist"><li>{{ error_foto }}</li></ul>{% endif %}
+  </div>
+  {% if foto_previa %}<input type="hidden" name="foto_previa" value="{{ foto_previa }}">{% endif %}
+</div>
+<div class="tarjeta"><div class="formulario">{{ form.as_p }}</div></div>
+<div class="acciones"><button class="btn" id="guardar-vehiculo">Guardar</button><a class="btn sec" href="{{ cancelar }}">Cancelar</a></div>
+</form>
+{% include "taller/_js_foto_vehiculo.html" %}
+{% endblock %}
