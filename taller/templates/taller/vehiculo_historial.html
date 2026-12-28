@@ -6,6 +6,7 @@
 <a class="btn" href="{% url 'vehiculo_historial_pdf' v.pk %}" target="_blank"><svg class="ic"><use href="#i-factura"/></svg>Imprimir / PDF</a>
 <a class="btn sec" href="{% url 'vehiculo_historial_pdf' v.pk %}?precios=0" target="_blank">PDF sin importes</a>
 <a class="btn sec" href="#enviar"><svg class="ic"><use href="#i-mensaje"/></svg>Enviar por correo</a>
+<a class="btn sec" href="{% url 'vehiculo_qr' v.pk %}"><svg class="ic"><use href="#i-qr"/></svg>Código QR</a>
 <a class="btn sec" href="{{ enlace_cliente }}" target="_blank">Ver como lo ve el cliente</a>
 </div>
 

@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -149,6 +150,11 @@ def validar_vin(valor):
         raise ValidationError("El VIN no puede contener las letras I, O ni Q, ni símbolos.")
 
 
+def nuevo_token_qr():
+    """Clave corta (96 bits al azar): entre más corto el enlace, más fácil de leer el código QR."""
+    return secrets.token_urlsafe(12)
+
+
 class Vehiculo(models.Model):
     cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="vehiculos")
     vin = models.CharField("VIN", max_length=17, unique=True, validators=[validar_vin])
@@ -165,6 +171,13 @@ class Vehiculo(models.Model):
     activo = models.BooleanField(default=True, help_text="Desmarcar si el cliente vendió el auto.")
     token_historial = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
                                        help_text="Clave secreta del enlace público del historial de servicio.")
+    # El QR lleva su propia clave para poder apagarlo o cambiarlo sin romper los enlaces ya enviados.
+    token_qr = models.CharField(max_length=32, default=nuevo_token_qr, unique=True, editable=False,
+                                help_text="Clave secreta del código QR del historial.")
+    qr_activo = models.BooleanField(default=False, editable=False,
+                                    help_text="El cliente puede ver el historial con el código QR.")
+    qr_precios = models.BooleanField(default=True, editable=False,
+                                     help_text="El historial del código QR muestra los importes.")
     creado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -236,6 +249,12 @@ class TipoServicio(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    @property
+    def nombre_en(self):
+        from .textos_cliente import SERVICIOS_EN
+
+        return SERVICIOS_EN.get(self.nombre, self.nombre)
 
 
 # ---------------------------------------------------------------------------

@@ -995,19 +995,27 @@ def _texto_historial(request):
     return textos_historial(idioma)
 
 
-def historial_publico(request, token):
-    """Historial de servicio para el cliente (o quien él autorice), sin login, por enlace secreto."""
-    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_historial=token)
-    tx = _texto_historial(request)
+def _pagina_historial(request, v, tx, precios, base, extra_url=""):
+    """Página del historial para el cliente. `base` es la ruta de donde cuelgan el PDF y las fotos."""
     visitas = _visitas(v, solo_terminadas=True)
-    precios = request.GET.get("prices") != "0"
     resp = render(request, "taller/historial_publico.html", {
         "v": v, "visitas": visitas, "r": _resumen(v, visitas), "tx": tx, "precios": precios,
-        "hoy": timezone.localdate(),
-        "extra_url": "" if precios else "prices=0"})
+        "hoy": timezone.localdate(), "base": base, "extra_url": extra_url})
+    return _recordar_idioma(request, resp, tx)
+
+
+def _recordar_idioma(request, resp, tx):
     if request.GET.get("lang") in ("en", "es"):
         resp.set_cookie("idioma_cliente", tx["lang"], max_age=365 * 86400, samesite="Lax")
     return resp
+
+
+def historial_publico(request, token):
+    """Historial de servicio para el cliente (o quien él autorice), sin login, por enlace secreto."""
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_historial=token)
+    precios = request.GET.get("prices") != "0"
+    return _pagina_historial(request, v, _texto_historial(request), precios,
+                             reverse("historial_publico", args=[token]), "" if precios else "prices=0")
 
 
 def historial_publico_pdf(request, token):
@@ -1015,15 +1023,158 @@ def historial_publico_pdf(request, token):
     return _pdf_historial(v, request.GET.get("prices") != "0")
 
 
-def historial_publico_foto(request, token, origen, foto_pk, tamano="grande"):
+def _foto_historial(v, origen, foto_pk, tamano):
     """Foto del historial: 'o' = foto de la orden, 'e' = foto del presupuesto. Solo órdenes terminadas del auto."""
     from .models import FotoOrden
 
     terminadas = [OrdenServicio.TERMINADA, OrdenServicio.FACTURADA]
     if origen == "o":
-        foto = get_object_or_404(FotoOrden, pk=foto_pk, orden__vehiculo__token_historial=token,
-                                 orden__estatus__in=terminadas)
+        foto = get_object_or_404(FotoOrden, pk=foto_pk, orden__vehiculo=v, orden__estatus__in=terminadas)
     else:
-        foto = get_object_or_404(FotoPresupuesto, pk=foto_pk, presupuesto__orden__vehiculo__token_historial=token,
+        foto = get_object_or_404(FotoPresupuesto, pk=foto_pk, presupuesto__orden__vehiculo=v,
                                  presupuesto__orden__estatus__in=terminadas)
     return _respuesta_foto(foto, tamano)
+
+
+def historial_publico_foto(request, token, origen, foto_pk, tamano="grande"):
+    return _foto_historial(get_object_or_404(Vehiculo, token_historial=token), origen, foto_pk, tamano)
+
+
+# ------------------------------------------------- Código QR del historial
+def _idioma_qr(request):
+    """Idioma elegido por el cliente; la primera vez, el de su celular (inglés si no es español)."""
+    idioma = request.GET.get("lang") or request.COOKIES.get("idioma_cliente")
+    if idioma not in ("en", "es"):
+        idioma = "es" if request.headers.get("Accept-Language", "").strip().lower().startswith("es") else "en"
+    return idioma
+
+
+def historial_qr(request, token):
+    """Lo que abre el cliente al leer el código QR de su auto. El taller decide si está activo y si muestra
+    importes; ninguna de las dos cosas se puede cambiar desde la dirección."""
+    from .textos_cliente import textos_historial
+
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_qr=token)
+    tx = textos_historial(_idioma_qr(request))
+    if not v.qr_activo:
+        resp = _recordar_idioma(request, render(request, "taller/qr_inactivo.html", {"tx": tx}, status=403), tx)
+    else:
+        resp = _pagina_historial(request, v, tx, v.qr_precios, reverse("historial_qr", args=[token]))
+    resp["Cache-Control"] = "private, no-store"  # si el taller lo desactiva, deja de verse de inmediato
+    return resp
+
+
+def historial_qr_pdf(request, token):
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), token_qr=token, qr_activo=True)
+    return _pdf_historial(v, v.qr_precios)
+
+
+def historial_qr_foto(request, token, origen, foto_pk, tamano="grande"):
+    return _foto_historial(get_object_or_404(Vehiculo, token_qr=token, qr_activo=True), origen, foto_pk, tamano)
+
+
+def _enlace_qr(request, v):
+    return request.build_absolute_uri(reverse("historial_qr", args=[v.token_qr]))
+
+
+@login_required
+def vehiculo_qr(request, pk):
+    from django.utils.safestring import mark_safe
+
+    from . import qr
+
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
+    enlace = _enlace_qr(request, v)
+    return render(request, "taller/vehiculo_qr.html", {
+        "v": v, "enlace": enlace, "qr_svg": mark_safe(qr.svg(enlace)),  # noqa: S308 - lo genera el sistema
+        "visitas": v.ordenes_historial(solo_terminadas=True).count()})
+
+
+@login_required
+def vehiculo_qr_png(request, pk):
+    from . import qr
+
+    v = get_object_or_404(Vehiculo, pk=pk)
+    resp = HttpResponse(qr.png(_enlace_qr(request, v)), content_type="image/png")
+    nombre = f"QR-{v.anio}-{v.marca}-{v.modelo}-{v.vin[-6:]}".replace(" ", "-")
+    resp["Content-Disposition"] = f'attachment; filename="{nombre}.png"'
+    return resp
+
+
+@login_required
+@require_POST
+def vehiculo_qr_ajustes(request, pk):
+    from .models import nuevo_token_qr
+
+    v = get_object_or_404(Vehiculo, pk=pk)
+    accion = request.POST.get("accion")
+    if accion == "activar":
+        v.qr_activo = True
+        messages.success(request, "Código QR activado: el cliente ya puede ver su historial.")
+    elif accion == "desactivar":
+        v.qr_activo = False
+        messages.success(request, "Código QR desactivado: quien lo lea ya no verá el historial.")
+    elif accion == "importes":
+        v.qr_precios = not v.qr_precios
+        messages.success(request, "El historial del QR ahora " + ("muestra" if v.qr_precios else "NO muestra")
+                         + " los importes.")
+    elif accion == "nuevo":
+        v.token_qr = nuevo_token_qr()
+        v.qr_activo = False
+        messages.success(request, "Se generó un código QR nuevo. El anterior ya no funciona. Actívalo o envíalo "
+                                  "cuando quieras.")
+    v.save(update_fields=["qr_activo", "qr_precios", "token_qr"])
+    return redirect("vehiculo_qr", pk=v.pk)
+
+
+@login_required
+@require_POST
+def vehiculo_qr_enviar(request, pk):
+    """Manda al cliente el código QR por correo. Enviarlo lo activa."""
+    from django.conf import settings
+    from django.core.validators import validate_email
+
+    from . import qr
+    from .correo import construir
+    from .textos_cliente import correo_qr
+
+    v = get_object_or_404(Vehiculo.objects.select_related("cliente"), pk=pk)
+    c = v.cliente
+    volver = redirect("vehiculos" if request.POST.get("desde") == "catalogo" else reverse("vehiculo_qr", args=[v.pk]))
+    destino = request.POST.get("correo", "").strip()
+    try:
+        validate_email(destino)
+    except ValidationError:
+        messages.error(request, "El código QR NO se envió: escribe un correo válido.")
+        return volver
+    if not v.ordenes_historial(solo_terminadas=True).exists():
+        messages.error(request, "El código QR NO se envió: este auto todavía no tiene órdenes terminadas o "
+                                "facturadas, y el cliente vería un historial vacío.")
+        return volver
+    if not settings.CORREO_CONFIGURADO:
+        messages.error(request, "El código QR NO se envió: el correo del sistema todavía no está configurado. "
+                                "Ve a Configuración → Taller y facturación para ver cómo activarlo.")
+        return volver
+
+    antes = (v.qr_activo, v.qr_precios)
+    v.qr_activo, v.qr_precios = True, request.POST.get("precios") == "1"
+    v.save(update_fields=["qr_activo", "qr_precios"])
+    enlace = _enlace_qr(request, v)
+    idioma = "es" if request.POST.get("idioma") == "es" else "en"
+    asunto, texto, html = correo_qr(v, enlace, idioma)
+    msg = construir(asunto, texto, [destino], idioma=idioma, cuerpo_html=html)
+    if settings.CORREO_ADJUNTA_ARCHIVOS:
+        msg.attach("Service-History-QR.png", qr.png(enlace), "image/png")
+    registro = {"cliente": c, "canal": "correo", "tipo": "historial", "destino": destino, "asunto": asunto,
+                "cuerpo": msg.body}
+    try:
+        msg.send()
+    except Exception as e:  # noqa: BLE001 - se muestra al usuario cualquier falla del proveedor
+        v.qr_activo, v.qr_precios = antes  # no salió: el QR queda como estaba
+        v.save(update_fields=["qr_activo", "qr_precios"])
+        Mensaje.objects.create(**registro, estatus="error", detalle=str(e)[:300])
+        messages.error(request, f"El código QR NO se envió. El servicio de correo respondió: {str(e)[:200]}")
+        return volver
+    Mensaje.objects.create(**registro, estatus="enviado")
+    messages.success(request, f"Código QR de {v.anio} {v.marca} {v.modelo} enviado a {destino}. Ya está activo.")
+    return volver

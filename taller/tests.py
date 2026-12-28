@@ -721,3 +721,111 @@ class HistorialVehiculoTests(Base):
             r = self.client.post(f"/vehiculos/{self.v.pk}/historial/enviar/", {"al_cliente": "1"}, follow=True)
         self.assertContains(r, "NO se envió")
         self.assertFalse(Mensaje.objects.filter(tipo="historial").exists())
+
+
+class CodigoQRTests(Base):
+    def setUp(self):
+        super().setUp()
+        User.objects.create_user("jefe", password="clave-segura-123")
+        self.client.login(username="jefe", password="clave-segura-123")
+        o = self.orden(fecha=date(2025, 3, 1), millas=40000)
+        o.trabajo_realizado = "Replaced front brake pads"
+        o.save()
+        self.f = o.facturar()
+        self.importe = f"${self.f.total:,.2f}"
+
+    def url(self, extra=""):
+        return f"/qr/{self.v.token_qr}/{extra}"
+
+    def ajustar(self, accion):
+        self.client.post(f"/vehiculos/{self.v.pk}/qr/ajustes/", {"accion": accion})
+        self.v.refresh_from_db()
+
+    def test_solo_abre_cuando_el_taller_lo_activa(self):
+        r = self.client.get(self.url())
+        self.assertContains(r, "not active", status_code=403)
+        self.assertNotContains(r, "Replaced front brake pads", status_code=403)
+        self.assertEqual(self.client.get(self.url("pdf/")).status_code, 404)
+        self.ajustar("activar")
+        r = self.client.get(self.url())
+        self.assertContains(r, "Replaced front brake pads")
+        self.assertContains(r, self.importe)
+        self.assertNotContains(r, str(self.v.token_historial))  # el QR no revela el otro enlace
+        self.assertTrue(self.client.get(self.url("pdf/")).content.startswith(b"%PDF"))
+        self.ajustar("importes")
+        self.assertNotContains(self.client.get(self.url("?prices=1")), self.importe)
+        viejo = self.url()
+        self.ajustar("nuevo")
+        self.assertEqual(self.client.get(viejo).status_code, 404)
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+        # El enlace que ya se había mandado por correo no depende del QR.
+        self.assertEqual(self.client.get(f"/vehicle-history/{self.v.token_historial}/").status_code, 200)
+
+    def test_fotos_del_qr(self):
+        from .models import FotoOrden
+        self.client.post(f"/ordenes/{self.f.orden_id}/fotos/", {"fotos": [_imagen()]})
+        foto = FotoOrden.objects.get()
+        ruta = self.url(f"photo/o/{foto.pk}/thumb/")
+        self.assertEqual(self.client.get(ruta).status_code, 404)
+        self.ajustar("activar")
+        self.assertContains(self.client.get(self.url()), ruta)
+        self.assertEqual(self.client.get(ruta).status_code, 200)
+
+    def test_idioma_del_celular_y_cambio(self):
+        self.ajustar("activar")
+        self.assertContains(self.client.get(self.url()), "Service history")
+        self.assertContains(self.client.get(self.url(), headers={"accept-language": "es-MX,es"}), "Historial de servicio")
+        aceite = TipoServicio.objects.create(nombre="Bujías")
+        self.f.orden.servicios.add(aceite)
+        self.assertContains(self.client.get(self.url("?lang=es")), "Bujías")
+        self.assertContains(self.client.get(self.url("?lang=en")), "Spark plugs")
+        self.assertContains(self.client.get(self.url(), headers={"accept-language": "es-MX"}), "Service history")
+
+    def test_pantallas_internas(self):
+        r = self.client.get("/vehiculos/")
+        self.assertContains(r, "Enviar código QR de historial por email")
+        self.assertContains(self.client.get(f"/vehiculos/{self.v.pk}/qr/"), "Scan to view your service history")
+        self.assertTrue(self.client.get(f"/vehiculos/{self.v.pk}/qr/imagen/").content.startswith(b"\x89PNG"))
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/vehiculos/{self.v.pk}/qr/").status_code, 302)
+
+    def enviar(self, **datos):
+        return self.client.post(f"/vehiculos/{self.v.pk}/qr/enviar/",
+                                {"correo": "ana@ejemplo.com", "idioma": "en", "precios": "1", **datos}, follow=True)
+
+    def test_enviar_por_correo_activa_el_qr(self):
+        from django.core import mail
+        from django.test import override_settings
+        with override_settings(CORREO_CONFIGURADO=True, CORREO_ADJUNTA_ARCHIVOS=False):
+            r = self.enviar(desde="catalogo")
+            self.assertRedirects(r, "/vehiculos/")
+            self.assertContains(r, "enviado a ana@ejemplo.com")
+            self.enviar(idioma="es", precios="")
+            self.assertContains(self.enviar(correo="malo@"), "escribe un correo válido")
+        self.v.refresh_from_db()
+        self.assertTrue(self.v.qr_activo)
+        self.assertFalse(self.v.qr_precios)
+        ingles, espanol = mail.outbox
+        html = ingles.alternatives[0][0]
+        self.assertIn("22 ELEVEN BAVARIAN MOTORWORKS has sent you the service QR code", html)
+        self.assertIn(self.url("?lang=en"), html)
+        self.assertLess(len(html) * 2, 45000)  # EmailJS: máx. 50 KB y el HTML va en dos variables
+        self.assertIn("le ha enviado el código QR de servicio de su", espanol.body)
+        self.assertEqual(Mensaje.objects.filter(tipo="historial", estatus="enviado").count(), 2)
+
+    def test_no_se_activa_si_no_sale(self):
+        from unittest import mock
+        from django.test import override_settings
+        with override_settings(CORREO_CONFIGURADO=False):
+            self.assertContains(self.enviar(), "NO se envió")
+        with override_settings(CORREO_CONFIGURADO=True), \
+                mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=RuntimeError("caído")):
+            self.assertContains(self.enviar(), "caído")
+        self.v.refresh_from_db()
+        self.assertFalse(self.v.qr_activo)
+
+    def test_no_envia_historial_vacio(self):
+        from django.test import override_settings
+        self.v = Vehiculo.objects.create(cliente=self.cliente, vin="WBA8E9G50GNT99999", modelo="M3", anio=2020)
+        with override_settings(CORREO_CONFIGURADO=True):
+            self.assertContains(self.enviar(), "historial vacío")

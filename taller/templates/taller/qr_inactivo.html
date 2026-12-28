@@ -1,0 +1,17 @@
+{% load static %}<!DOCTYPE html>
+<html lang="{{ tx.lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>{{ tx.qr_off_title }} · {{ conf.nombre_taller }}</title>
+<link rel="icon" type="image/png" href="{% static 'taller/favicon.png' %}">
+<style>
+body{margin:0;background:#f4f6fa;color:#101828;font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
+header{position:relative;background:#0a0a0c;padding:24px 16px 18px}header img{width:130px}
+header a{position:absolute;top:14px;right:14px;color:#fff;border:1px solid rgba(255,255,255,.25);padding:7px 14px;border-radius:999px;font-weight:600;font-size:14px;text-decoration:none}
+.franja{height:4px;background:linear-gradient(90deg,#00a8ee 0 33.3%,#0035a3 33.3% 66.6%,#fe0016 66.6%)}
+main{max-width:480px;margin:32px auto;padding:0 16px}h1{font-size:22px}
+.btn{display:inline-block;background:#0035a3;color:#fff;border-radius:12px;padding:12px 18px;font-weight:600;text-decoration:none;margin:6px}
+</style></head><body>
+<header><a href="?lang={{ tx.otro_idioma }}">🌐 {{ tx.otro_idioma_nombre }}</a><img src="{% static 'taller/logo.png' %}" alt="{{ conf.nombre_taller }}"></header><div class="franja"></div>
+<main><h1>{{ tx.qr_off_title }}</h1><p>{{ tx.qr_off_text }}</p>
+{% if conf.telefono %}<a class="btn" href="tel:{{ conf.telefono }}">{{ tx.call }} {{ conf.telefono }}</a>{% endif %}
+{% if conf.correo %}<a class="btn" href="mailto:{{ conf.correo }}">{{ tx.email_us }}</a>{% endif %}</main>
+</body></html>

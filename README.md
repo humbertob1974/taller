@@ -7,6 +7,8 @@ Aplicación web (Python/Django) para un taller especializado en BMW que también
 - **Clientes**: datos de contacto, idioma y consentimiento por canal (correo, SMS, WhatsApp, promociones).
 - **Vehículos**: VIN validado (17 caracteres, sin I/O/Q), marca, modelo, año, chasis (G20, F30…), motor, placas, odómetro.
 - **Historial de servicios** por auto, con lo que se hizo, partes usadas y recomendaciones.
+- **Código QR por auto**: desde *Vehículos* → *Enviar QR* se manda al cliente un correo formal con el código que abre
+  su historial (celular y computadora, inglés y español). El taller lo activa, desactiva, imprime o reemplaza.
 - **Órdenes de servicio** con renglones de partes, mano de obra y consumibles (shop supplies).
 - **Facturas** en PDF con folio, reglas de Texas: partes y consumibles pagan sales tax (8.25% configurable);
   la mano de obra de reparación separada en la factura no paga. Registro de pago y envío por correo.
